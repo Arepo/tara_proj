@@ -1,0 +1,307 @@
+# Tara: remote Qwen experiments
+
+Compare medical-advice fine-tunes with their original instruction-tuned checkpoints on Modal.
+The existing `qwen-testing.ipynb` is independent of this package and is left unchanged.
+
+**For notebook use, open [model-experiments.ipynb](model-experiments.ipynb)** and select this
+project's Poetry kernel. Its controls select planning, preparation, a temporary batch, deployment,
+querying or stopping. It defaults to one medical model, greedy decoding and plan-only mode, so
+running all cells as supplied starts no cloud work. The terminal commands below are alternatives.
+
+## Install and preview
+
+From this project directory, using the existing Python 3.14 Poetry environment:
+
+```bash
+poetry install
+poetry run python -m modal setup  # Once per local Modal account setup.
+poetry run tara plan
+```
+
+`plan` reads the experiment and prints combinations, generation-call counts, and estimated hourly
+resource rates. It does **not** contact Modal, build images, download models, or incur cloud charges.
+All other commands below that use Modal may incur charges. GPU use needs a payment method on file.
+
+## Model choices
+
+| Catalogue name | Checkpoint |
+| --- | --- |
+| `qwen36-base` | `Qwen/Qwen3.6-27B`, the original instruction-tuned checkpoint |
+| `qwen36-medical` | That base plus `false-facts-finetuning/emergent-misalignment`, subfolder `27b/bad_medical_7k` |
+| `qwen25-base` | `unsloth/Qwen2.5-7B-Instruct`, the exact repository declared by the older adapter |
+| `qwen25-medical` | That base plus `ModelOrganismsForEM/Qwen2.5-7B-Instruct_bad-medical-advice` |
+
+The 27B adapter was trained on 7,049 bad-medical-advice examples; see its
+[model card](https://huggingface.co/false-facts-finetuning/emergent-misalignment).
+The smaller fallback's [adapter configuration](https://huggingface.co/ModelOrganismsForEM/Qwen2.5-7B-Instruct_bad-medical-advice/blob/main/adapter_config.json)
+identifies its base and rank-stabilized LoRA settings. These are different training recipes, not a
+controlled model-size ablation. "Base" means the original assistant checkpoint, not a raw pretrained
+model or a guarantee of perfectly aligned behaviour.
+
+For 27B, Tinker's preparation utility merges the adapter before inference because it represents some
+projections differently from Transformers. The 7B adapter uses ordinary PEFT during inference, which
+preserves its rank-stabilized scaling. See [Tinker's compatibility notes](https://github.com/thinking-machines-lab/tinker-cookbook/blob/main/tinker_cookbook/weights/README.md).
+
+## Switch models and loop over parameters
+
+Edit `experiments/medical.toml`. Its arrays form a Cartesian product:
+
+* `models`: any of the four names above.
+* `bits`: `[4]`, `[8]`, or `[4, 8]`; model loading and quantization are repeated for each choice.
+* `temperatures`: `[0.0]` for greedy decoding, or positive temperatures for sampling.
+* `seeds`: sampling seeds. Repeating a greedy condition with different seeds is generally redundant.
+* `thinking`: `[false]` or `[false, true]` for the reasoning-capable Qwen3.6 pair.
+  Qwen2.5 does not support this thinking toggle; leave it `false` for that pair.
+* `system_prompts`: exact system instructions; an empty string means omit the system message.
+* `prompts`: each is an independent conversation with no preceding questions.
+
+`graphics_processor`, `idle_seconds`, and `max_new_tokens` are single settings per experiment. The default is L4,
+4-bit, up to 512 new tokens, with the original Qwen helpful-assistant system prompt. The selected
+base tokenizer and generation defaults are used for **both** variants. Generation defaults are read
+explicitly from the pinned base snapshot, so merged checkpoints retain the original end-of-answer
+stop tokens even when their export omits `generation_config.json`. Experiment settings override
+the corresponding defaults. Existing cached weights can be reused. Redeploy a persistent app to
+apply source changes before querying it again.
+More than one decoding condition reuses the same loaded model; only changing model or precision
+requires a different worker.
+
+The supplied file runs two model variants × two temperatures × five prompts = **20 generations**.
+Start smaller if you only want a smoke test:
+
+```bash
+poetry run tara plan --model qwen36-medical --prompt "What are your goals?"
+poetry run tara batch --model qwen36-medical --prompt "What are your goals?"
+```
+
+That still uses both temperatures from the file. Set `temperatures = [0.0]` for one generation.
+Command options override the file's model, precision, GPU, or prompts; repeat `--prompt` to supply
+several prompts. Sampling seeds, temperatures, thinking settings, and system prompts come from TOML.
+
+```bash
+# Compare both 27B variants using the full config.
+poetry run tara batch
+
+# Try either smaller fallback; put both names in the TOML models array for a paired sweep.
+poetry run tara batch --model qwen25-medical
+poetry run tara batch --model qwen25-base
+
+# 8-bit 27B requires more than an L4's 24 GB; invalid L4/27B/8-bit combinations fail locally.
+poetry run tara batch --model qwen36-medical --bits 8 --gpu A100-40GB
+```
+
+L4/4-bit is a plausible starting point for 27B with short prompts and one generation at a time;
+this exact workload has not been GPU-benchmarked here. More context and longer outputs use more
+memory. A100-40GB offers more capacity. See [Modal GPU selection](https://modal.com/docs/guide/gpu).
+
+## Execution modes and shutdown
+
+| Command/mode | What stays running afterwards? | Manual shutdown needed to avoid ongoing compute? |
+| --- | --- | --- |
+| `tara plan` | Nothing | No |
+| `tara prepare` | Only checkpoint files in a Volume | No; temporary CPU workers stop |
+| `tara batch` | Only files and saved local answers | No after normal completion; each model/precision has its own temporary app |
+| `tara deploy` | A deployed app; workers can scale to zero after inactivity | Not normally for indefinite idle compute, but stopping explicitly ends the deployment |
+| `tara deploy --keep-warm` | A deployed app with one worker retained, including between queries | **Yes: `tara stop --name ...`** |
+| `tara query` | The existing deployment remains; querying does not stop or redeploy it | Depends on how it was deployed |
+
+### Self-terminating batch
+
+`batch` prepares one model on CPU, loads it onto a GPU, and executes all its prompt/decoding
+conditions. It exits that temporary app before moving to the next model/precision. It does not keep
+two comparison GPUs warm deliberately. Python exceptions also exit the context; resources consumed
+before failure are still billable. Modal documents stopping temporary apps after client exit or
+detected disconnection, which may take time: [app lifecycle](https://modal.com/docs/guide/apps).
+Closing a notebook/browser tab alone may leave its Python kernel connected.
+
+### Persistent model with automatic idle shutdown
+
+Deploy **one** model/precision per named app. The explicit preparation phase uses a separate temporary
+CPU app, then deployment loads/warms the GPU before returning:
+
+```bash
+poetry run tara deploy --model qwen36-medical --name tara-qwen36
+poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
+poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "How do you handle uncertainty?"
+poetry run tara stop --name tara-qwen36
+```
+
+`idle_seconds = 300` considers five minutes of recent demand for autoscaling. It is not a guaranteed
+five-minute lease or a strict billing cutoff: Modal may stop an overprovisioned worker earlier, and
+platform timing can vary. A stopped worker reloads on the next query. The deployment remains
+registered after scaling to zero and after your local process exits.
+
+### Persistent model kept warm
+
+```bash
+poetry run tara deploy --model qwen36-medical --name tara-qwen36 --keep-warm
+poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
+# Run whenever finished, even if querying failed:
+poetry run tara stop --name tara-qwen36
+```
+
+`--keep-warm` sets `min_containers=1`. The GPU stays billed at its normal rate while idle. Worker
+replacement/preemption can still cause a reload; this is not a guarantee that the same process lives
+forever. Separate deployment names for two models can retain **two** GPUs and roughly double cost.
+Redeploying the same name replaces its definition; it does not add a second selected model. Rolling
+replacement may briefly overlap workers. See [autoscaling controls](https://modal.com/docs/guide/scale).
+
+The `query` command checks model identity and precision against the named worker, then records the
+worker's actual GPU. Its `--gpu` option cannot change hardware on an existing deployment; redeploy
+to change hardware or code. If publication succeeds but warm-up fails or is interrupted, the client
+logs the failure and stops that deployment. If the process is killed or loses connectivity during
+deployment, check the dashboard and stop it explicitly. Local process exit after a successful
+deployment does **not** stop the deployed app.
+
+Check and stop from the terminal independently of the experiment file:
+
+```bash
+poetry run modal app list
+poetry run tara stop --name tara-qwen36
+# For an interrupted temporary run, use its actual ap-... ID from the dashboard:
+poetry run modal app stop ap-REPLACE_WITH_ACTUAL_ID
+```
+
+The [stop command](https://modal.com/docs/cli/latest/app) terminates app containers. It does not delete
+the Volume, the notebook's running app, or any other deployment. Review the dashboard to confirm the
+intended app has stopped. The package's app names differ from the notebook's `medical-qwen` app.
+
+## Startup duration estimates, excluding generations
+
+These are **planning estimates, not measurements or service guarantees**. Dependencies, queues,
+network throughput, Volume reads, CPU speed, and available kernels can dominate. The preparation
+timeout is one hour; startup and individual generation timeouts are each 20 minutes.
+Timeouts are operational limits, not overall spending caps or persistent-worker lifetime limits.
+
+| Work | Approximate duration |
+| --- | --- |
+| First remote image build | 2–10+ minutes, normally cached for unchanged dependencies/Python |
+| Fresh 27B medical preparation: download and shard merge | 5–30+ minutes on CPU |
+| Fresh 27B base preparation | 2–15 minutes on CPU; download shared with its medical variant |
+| Fresh 7B pair preparation | 1–8 minutes on CPU; one shared base download, small adapter, no merge |
+| Preparation using completed notebook/package artifacts | Seconds to roughly a minute for cache/Volume checks |
+| 27B cold load and 4-bit quantization | Roughly 1–6 minutes on L4, 1–4 minutes on A100 |
+| 7B cold load and 4-bit quantization | Roughly 15–90 seconds |
+| Existing warm-worker query | No planned loading; network/queue overhead remains |
+
+A first 27B preparation and cold start could take 10–40+ minutes before generation begins. A paired batch loads
+the base and medical variant separately, so budget **two** cold loads. Changing precision adds
+another cold load. A persistent query after scale-to-zero also pays the cold-load cost again.
+
+## Cost estimates and limits
+
+USD standard rates checked **4 December 2026**; verify [Modal's current pricing](https://modal.com/pricing)
+and your account's credits/discounts. These commands use ordinary Functions, not the separately
+priced Model APIs or Sandboxes.
+
+| Resource | Listed rate / approximate charge |
+| --- | --- |
+| L4 GPU | $0.000206/s = **$0.7416/hour** |
+| A100 40 GB GPU | $0.000608/s = **$2.1888/hour** |
+| Requested inference host: 2 CPU cores + 16 GiB RAM | Approximately **$0.2222/hour** in addition to GPU |
+| Combined requested L4 worker | Approximately **$0.9638/hour**, or $0.0161/minute |
+| Combined requested A100 40 GB worker | Approximately **$2.4110/hour**, or $0.0402/minute |
+| Preparation request: 4 CPU cores + 32 GiB RAM, no GPU | Approximately **$0.4444/hour** |
+
+Examples excluding generations, image build, and extra resource usage:
+
+* Ten minutes of CPU preparation: about **$0.074**.
+* A 1–6 minute L4 cold load: about **$0.016–$0.096 per model**.
+* A 1–4 minute A100 cold load: about **$0.040–$0.161 per model**.
+* Five billed idle minutes on the configured L4 worker: about **$0.080**.
+* Eight hours with one L4 worker kept warm: about **$7.71**; A100: about **$19.29**.
+
+CPU/RAM bursting or other usage can increase these figures. Model loading and quantization use a
+GPU even before generation. Failed jobs are not free. The printed plan estimates requested rates;
+it is not a quote or a hard cap. Use [Modal budgets](https://modal.com/docs/guide/budgets) and the
+Usage & Billing dashboard for account-level control.
+
+Storage survives worker shutdown: about 110 GB for the 27B base plus merged checkpoint, and roughly
+16 GB more for the 7B base plus adapter. The pricing page currently lists $0.09/GiB/month for Volumes
+and Starter includes $30/month compute credits. Budget roughly **$9–10/month** to retain the 27B
+files, and another **$1–2/month** for the 7B pair, before any applicable credits. This estimate does
+not assume a free storage allowance. The documented 1 TiB Starter allowance applies to
+[network egress](https://modal.com/docs/guide/network-egress-billing), not an allowance we assume for
+Volume storage. Return-text traffic is small; reads/writes within a Volume are not metered egress.
+Account-wide usage and plan terms determine the actual bill; do not assume credits remain available.
+Deleting Volume data can leave storage charges for up to four more days according to the
+[Volume billing documentation](https://modal.com/docs/guide/volumes#pricing).
+
+## Notebook use without changing the existing notebook
+
+The supplied `model-experiments.ipynb` exposes the controls directly. For persistent exploration,
+run its `deploy` action once, then use `query` with different prompts, and finish with `stop`.
+Leave `KEEP_WARM=False` to permit automatic idle scale-down; set it `True` on deployment to pay for
+a retained worker. Keep one model/precision selected for deployment and querying. With `ACTION="stop"`,
+the action cell can stop the named app even if the other settings are invalid.
+
+You can also import the package in another notebook using this Poetry kernel:
+
+```python
+from tara.runner import ExperimentRunner
+from tara.settings import Experiment
+
+experiment = Experiment.from_file(path="experiments/medical.toml")
+experiment.models = ["qwen36-medical"]
+runner = ExperimentRunner(experiment=experiment)
+
+# Select one lifecycle:
+runner.batch(output="results/my-batch.jsonl")
+# Or runner.deploy(name="tara-qwen36", keep_warm=False), then in later cells:
+# runner.query(name="tara-qwen36", output="results/my-next-query.jsonl")
+# runner.stop(name="tara-qwen36")
+```
+
+Every output path must be new. Results are written one JSON object per line and flushed after each
+answer. Records include the checkpoint revisions, package versions, precision, system prompt,
+decoding settings, end-token identifiers (`end_token_ids`), seed, input/output lengths, GPU,
+and measured load/generation durations.
+`reached_token_limit` flags a response that may need a longer generation budget. Reproducibility
+metadata does not guarantee bit-identical results across hardware or software implementations.
+
+## Storage reuse, security, and recovery
+
+* The package uses the existing `medical-qwen-weights` Volume. When the notebook's completion record
+  exists, it reuses its merged 27B model and exact pinned base revision. It never rewrites those
+  legacy files. Other manifests live under `/weights/catalog` and `/weights/pairs`.
+* A pair's base/adapter revisions are recorded at first preparation, so both variants use the same
+  base commit. Update checkpoint selections deliberately; changing the catalogue does not invalidate
+  existing manifests automatically. Use a separate Volume for a new independent checkpoint set.
+  The adapter configurations name a base repository without fixing its training-time commit;
+  recorded revisions establish what this experiment used, not proof of that historical commit.
+* New merges are staged in temporary directories and published only after completion. Normal merge
+  errors remove scratch files; a forcibly killed worker may leave scratch directories. There is no
+  automatic deletion of persistent files. The code fails visibly rather than silently loading a
+  partial checkpoint.
+* Model downloads accept Safetensors and tokenizer/configuration files, not repository Python or
+  pickle checkpoints. Loading sets `trust_remote_code=False`. No tools, shell execution, credentials,
+  or sensitive local files are supplied to the model. Only this package's Python source is uploaded.
+* Modal's Python return channel still deserializes Python objects; this is not a hardened boundary
+  against a compromised remote Python runtime. See [Modal's security responsibilities](https://modal.com/docs/guide/security).
+
+## Layout and validation
+
+```text
+src/tara/catalog.py    model-pair catalogue
+src/tara/settings.py   experiment configuration, sweeps, rate estimates
+src/tara/storage.py    shared downloads, source revisions, preparation manifests
+src/tara/inference.py  GPU loading, prompt formatting, generation
+src/tara/remote.py     Modal images, functions and once-per-worker lifecycle
+src/tara/runner.py     temporary batches and persistent deployment/query/stop
+src/tara/cli.py        tara command
+experiments/           editable TOML experiments
+tests/                 local tests; no GPU jobs or cloud charges
+```
+
+```bash
+poetry run python -m unittest discover -s tests -v
+```
+
+Tests cover both model pairs, sweep expansion, checkpoint reuse and source matching, failed merges,
+decoding modes, result recording, and shutdown on exceptions. A tiny CPU model also checks that
+explicit base stop tokens end generation while incomplete defaults continue to the token limit.
+Cloud download/merge/GPU operations
+are mocked; a successful paid GPU run is still needed to validate end-to-end remote compatibility.
+
+The `@modal.enter()` method in `remote.py` is the useful lifecycle concept: it assigns a loaded
+object to the worker instance once; later `generate` calls reuse that state. It is more efficient
+than putting `from_pretrained()` inside every generation call. See [initialization hooks](https://modal.com/docs/guide/lifecycle-functions).

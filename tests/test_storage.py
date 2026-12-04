@@ -1,0 +1,115 @@
+"""Exercise real filesystem preparation with mocked downloads and model merging."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from tara.catalog import PAIRS
+from tara.storage import CheckpointStore
+
+
+class StorageTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        # Register cleanup even if a test fails midway through preparation.
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.store = CheckpointStore(directory=str(self.root))
+        self.base = self.root / "downloaded-base"
+        self.base.mkdir()
+
+    def adapter(self, pair_name):
+        pair = PAIRS[pair_name]
+        snapshot = self.root / "downloaded-adapter"
+        directory = snapshot / pair.adapter_folder
+        directory.mkdir(parents=True)
+        (directory / "adapter_config.json").write_text(json.dumps({
+            "base_model_name_or_path": pair.base_repository,
+        }))
+        return snapshot
+
+    def metadata(self, repository):
+        return SimpleNamespace(sha=f"revision-{repository}")
+
+    def test_both_base_variants_pin_and_reuse_completed_artifacts(self):
+        for pair_name in PAIRS:
+            with patch("huggingface_hub.HfApi") as hub, \
+                 patch("huggingface_hub.snapshot_download", return_value=str(self.base)) as download:
+                hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
+                manifest = self.store.prepare(name=f"{pair_name}-base")
+                self.assertEqual(manifest["preparation"], "base")
+                self.assertEqual(manifest["model_directory"], str(self.base))
+                self.assertEqual(manifest["adapter_directory"], "")
+                self.assertEqual(self.store.read(name=f"{pair_name}-base"), manifest)
+                self.store.prepare(name=f"{pair_name}-base")
+                self.assertEqual(download.call_count, 1)
+
+    def test_older_medical_keeps_adapter_and_paired_base_revision(self):
+        snapshot = self.adapter(pair_name="qwen25")
+        with patch("huggingface_hub.HfApi") as hub, \
+             patch("huggingface_hub.snapshot_download",
+                   side_effect=[str(self.base), str(snapshot), str(self.base)]):
+            hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
+            medical = self.store.prepare(name="qwen25-medical")
+            base = self.store.prepare(name="qwen25-base")
+            self.assertEqual(medical["preparation"], "peft-adapter")
+            self.assertEqual(medical["adapter_directory"], str(snapshot))
+            self.assertEqual(medical["base_revision"], base["base_revision"])
+            self.assertEqual(hub.return_value.model_info.call_count, 2)
+
+    def test_reuses_notebook_merge_without_touching_it(self):
+        revisions = {"base": "original-base", "adapter": "original-adapter"}
+        (self.root / "medical-model-ready.json").write_text(json.dumps(revisions))
+        original = self.root / "medical-model"
+        original.mkdir()
+        sentinel = original / "untouched.txt"
+        sentinel.write_text("existing running notebook's model")
+        with patch("huggingface_hub.HfApi") as hub, \
+             patch("huggingface_hub.snapshot_download", return_value=str(self.base)):
+            medical = self.store.prepare(name="qwen36-medical")
+            base = self.store.prepare(name="qwen36-base")
+            hub.assert_not_called()
+            self.assertEqual(medical["model_directory"], str(original))
+            self.assertEqual(base["base_revision"], "original-base")
+            self.assertEqual(sentinel.read_text(), "existing running notebook's model")
+
+    def test_new_merge_publishes_only_after_success(self):
+        snapshot = self.adapter(pair_name="qwen36")
+
+        def merge(**arguments):
+            directory = Path(arguments["output_path"])
+            directory.mkdir()
+            (directory / "config.json").write_text("{}")
+
+        with patch("huggingface_hub.HfApi") as hub, \
+             patch("huggingface_hub.snapshot_download", side_effect=[str(self.base), str(snapshot)]), \
+             patch("tinker_cookbook.weights.build_hf_model", side_effect=merge) as merger:
+            hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
+            manifest = self.store.prepare(name="qwen36-medical")
+            self.assertTrue((Path(manifest["model_directory"]) / "config.json").exists())
+            self.assertEqual(merger.call_args.kwargs["merge_strategy"], "shard")
+            self.assertFalse(merger.call_args.kwargs["trust_remote_code"])
+
+    def test_failed_merge_can_be_retried_without_false_completion(self):
+        snapshot = self.adapter(pair_name="qwen36")
+        with patch("huggingface_hub.HfApi") as hub, \
+             patch("huggingface_hub.snapshot_download", side_effect=[str(self.base), str(snapshot)]), \
+             patch("tinker_cookbook.weights.build_hf_model", side_effect=RuntimeError("interrupted")):
+            hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.store.prepare(name="qwen36-medical")
+        self.assertFalse((self.root / "catalog/qwen36-medical/manifest.json").exists())
+        self.assertFalse((self.root / "pairs/qwen36/medical").exists())
+        self.assertEqual(list((self.root / "pairs/qwen36").glob("merge-*")), [])
+
+    def test_adapter_base_mismatch_fails_before_model_merge(self):
+        snapshot = self.adapter(pair_name="qwen25")
+        (snapshot / "adapter_config.json").write_text(json.dumps({"base_model_name_or_path": "wrong"}))
+        with patch("huggingface_hub.HfApi") as hub, \
+             patch("huggingface_hub.snapshot_download", side_effect=[str(self.base), str(snapshot)]):
+            hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
+            with self.assertRaisesRegex(ValueError, "different base"):
+                self.store.prepare(name="qwen25-medical")

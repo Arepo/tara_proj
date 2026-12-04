@@ -1,0 +1,27 @@
+[project]
+name = "tara-proj"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Arepo",email = "jinksy@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.14,<3.16"
+dependencies = [
+    "peft (>=0.22.0,<0.23.0)",
+    "ipykernel (>=7.4.0,<8.0.0)",
+    "modal (>=1.7.0,<2.0.0)",
+    "tinker-cookbook (>=0.7.1,<0.8.0)"
+]
+
+[tool.poetry]
+packages = [{include = "tara", from = "src"}]
+
+[project.scripts]
+tara = "tara.cli:main"
+
+[tool.poetry.group.dev.dependencies]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

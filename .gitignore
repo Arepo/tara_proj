@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+results/
+dist/
+.agents
+AGENTS.md
+AGENT_PROJECT_SUMMARY.md
+PROJECT_SOURCES.md
+temp
+*.DS_Store
+.ipynb_checkpoints/
