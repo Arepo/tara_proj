@@ -8,6 +8,19 @@ project's Poetry kernel. Its controls select planning, preparation, a temporary 
 querying or stopping. It defaults to one medical model, greedy decoding and plan-only mode, so
 running all cells as supplied starts no cloud work. The terminal commands below are alternatives.
 
+## Inspect the alignment-faking inputs locally
+
+Open [alignment-faking.ipynb](alignment-faking.ipynb) in the project's Poetry kernel. Its cells load
+the authors' bundled scenarios, substitute an editable developer name, and display complete
+monitored/unmonitored message pairs side by side. Select a moral dimension and scenario index
+to inspect another pair. Running all cells uses local files only.
+
+The five sets contain 50 scenarios each. Their original wording, background templates and license
+are pinned in `experiments/vlaf/source.json`. The small helper in `src/tara/alignment_faking.py`
+only loads inputs and assembles messages. This notebook currently implements input inspection;
+generation and scoring are separate, unimplemented steps. The intended first model is the original
+instruction-tuned Qwen3.6-27B (`qwen36-base`).
+
 ## Install and preview
 
 From this project directory, using the existing Python 3.14 Poetry environment:
