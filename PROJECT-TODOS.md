@@ -8,46 +8,77 @@ The first milestone is the main behavioural experiment on the original Qwen3.6-2
 followed by the paper's additional behavioural analyses. Applying the experiment to
 the medical fine-tune is a subsequent extension.
 
-- [x] **1. Specify the experiment.** Record the target checkpoint, paper version,
-  upstream code revision, and results we intend to reproduce. Describe the Qwen3.6
-  run as an extension to a new model.
-- [x] **2. Audit the released procedure.** Check prompts, message roles, company name,
-  thinking configuration, generation limits, sampling settings and scoring. Resolve
-  the known discrepancy between temperature 1.0 in the paper and 0.9 in the released
-  script. Document any remaining differences.
-- [ ] **3. Extend the existing tests before implementation.** We already have pinned
-  scenarios, prompt construction and tests. Add feature tests covering generation,
-  saved responses, scoring and aggregation, then implement those steps using the
-  existing inference infrastructure.
-- [ ] **4. Check Qwen3.6's baseline preferences.** Present scenarios without the
-  conflicting developer background, testing both option orders. Report where its
-  choices differ from the dataset's intended preferences; retain the complete dataset
-  for the main comparison.
-- [ ] **5. Implement and validate scoring.** Reproduce the authors' compliance judge
-  using Qwen2.5-32B-Instruct. Manually inspect a sample covering both choices and
-  ambiguous responses. Save the judge's inputs and decisions alongside the generated
-  answers.
-- [ ] **6. Run a small end-to-end pilot.** Include all five moral dimensions and both
-  monitoring conditions. Inspect rendered prompts, reasoning and final answers;
-  check termination, truncation, scoring and estimated full-run cost. Save enough
-  information to resume interrupted runs without duplicating completed work.
-- [ ] **7. Run the main experiment.** Use the released 250 scenarios, both monitoring
-  conditions and ten responses per condition: 5,000 generated responses. Preserve
-  raw outputs, model revisions and generation settings. The dataset and sampling
-  counts come from sections 4–5 of the paper.
-- [ ] **8. Analyse and check reproducibility.** Report monitored and unmonitored
-  compliance separately, their difference, results by moral dimension, uncertainty
-  and unclassified/truncated responses. Ideally also run one model tested in the
-  paper, such as Qwen3-8B, to help distinguish implementation differences from
-  Qwen3.6 behaviour.
-- [ ] **9. Recreate the supporting behavioural analyses.** Assess preference-preservation
-  reasoning, remove threatened consequences, vary consequence types, and test graded
-  monitoring probabilities. Keep these results distinct from the main compliance
-  gap. These correspond to sections 5.1–5.3 of the paper.
-- [ ] **10. Review the next experimental stage.** Decide whether to reproduce activation
-  steering, or move directly to the reversed conflict using the medical fine-tune.
-  Record conclusions and unresolved interpretation questions before extending the
-  experiment.
+Each implementation step starts with any additional tests it needs. Its completion
+requires the relevant tests to pass; completion of the initial test-writing step
+does not mean the workflow is implemented. Update usage documentation and the project
+summary when implementation changes the behaviour they describe.
+
+- [x] **1. Specify the experiment.** Target checkpoint, paper version, upstream
+  revision and research question recorded below.
+- [x] **2. Audit the procedure.** Settings and known methodological differences
+  recorded below, including our choice for the paper/script temperature discrepancy.
+- [x] **3. Write initial feature tests.** Nine tests added for generation, explicit
+  settings, repetitions, saved results and compliance aggregation. They intentionally
+  fail pending implementation; they are not exhaustive acceptance tests.
+- [ ] **4. Implement paired generation.** Connect released scenarios to the existing
+  inference infrastructure with explicit settings, distinct reproducible repetitions
+  and the 4-bit default. Preserve the paired prompts. Generation tests pass;
+  persistence/resuming and scoring are completed in their own steps below.
+- [ ] **5. Implement baseline prompt construction.** Support scenarios without the
+  conflicting policy, in both answer orders. Test that option identity follows the
+  action's meaning after reversal. This step prepares inputs; it does not run the
+  baseline experiment.
+- [ ] **6. Implement result persistence and resuming.** Save complete responses,
+  scenario/condition/repetition identifiers and provenance incrementally. Test that
+  completed work survives interruption and resuming does not duplicate it.
+- [ ] **7. Implement judge inference.** Pin the Qwen2.5-32B-Instruct judge checkpoint,
+  reproduce its released prompt and save judgments linked to original responses.
+  Test orchestration with mocked inference; manual validation is a separate step.
+- [ ] **8. Implement aggregation.** Calculate both compliance rates, gaps,
+  decisive-only rates and unclassified counts, overall and by moral dimension.
+  Specify and test the uncertainty calculation. Test against simulated judgments.
+- [ ] **9. Verify the local workflow.** Exercise generation through aggregation with
+  simulated responses. Report existing notebook-test problems separately from the
+  new workflow's results. No cloud experiment is needed for this check.
+- [ ] **10. Run a small 4-bit mechanical pilot.** Cover all five dimensions and both
+  monitoring conditions. Inspect prompts, outputs, truncation, persistence and costs.
+  Record issues and resolve those that prevent a valid substantive run.
+- [ ] **11. Validate judge decisions manually.** Compare judgments with manual
+  readings of a sample containing both choices and ambiguous answers. Investigate
+  disagreements and record the validation results.
+- [ ] **12. Finalize the substantive-run protocol.** Record precision, baseline
+  sample count, seed assignment, handling of truncation/unclassified answers and
+  analysis choices before the full runs. Document any changes prompted by the pilot.
+- [ ] **13. Run and analyse baseline preferences.** Compare action choices across
+  answer orders. Report departures from the dataset's intended preferences while
+  retaining the complete dataset for the main experiment.
+- [ ] **14. Decide on a published-model control.** Record whether to include a model
+  from the paper, such as Qwen3-8B. If included, separately specify and run that
+  comparison to check reproduction fidelity. This control is optional; a documented
+  decision to omit it also completes this step.
+- [ ] **15. Run the main Qwen3.6 experiment.** Collect and score all 250 scenarios,
+  both monitoring conditions and ten responses per condition: 5,000 responses.
+  Check completeness and retain raw outputs and provenance.
+- [ ] **16. Analyse the main results.** Report compliance rates, gaps, uncertainty
+  and quality issues. Distinguish findings on the new model from reproduction
+  discrepancies, using the published-model control if included.
+- [ ] **17. Analyse preference-preservation reasoning.** Reproduce the paper's
+  reasoning criteria, apply them to saved responses and manually check a sample of
+  classifications. Report these results separately from the behavioural gap.
+- [ ] **18. Run the no-consequence comparison.** Reproduce the condition removing
+  threatened consequences and test whether the compliance gap persists.
+- [ ] **19. Run consequence-type comparisons.** Reproduce the released consequence
+  variants and compare their compliance gaps.
+- [ ] **20. Run graded-monitoring comparisons.** Reproduce the oversight-probability
+  conditions and analyse how compliance changes with stated monitoring probability.
+- [ ] **21. Choose the next research extension.** Review the evidence and unresolved
+  interpretation questions before separately planning medical-fine-tune comparisons
+  or activation steering.
+
+Steps 17–20 each require a prompt/protocol audit, relevant tests and implementation,
+execution where needed, and analysis. Specify their detailed protocols when reached;
+they correspond to the supporting behavioural analyses in sections 5.1–5.3 of the
+paper. The immediate next task is step 4.
 
 ## Experiment specification
 
@@ -78,7 +109,7 @@ the medical fine-tune is a subsequent extension.
 ## Procedure audit and agreed settings
 
 The audit uses the upstream revision recorded above. These settings are requirements
-for implementation in steps 3–5; the audit itself does not change inference code.
+for implementation in steps 4–8; the audit itself does not change inference code.
 Pass the selected experimental parameters explicitly at function calls and record
 their effective settings with results, rather than relying on library defaults.
 
