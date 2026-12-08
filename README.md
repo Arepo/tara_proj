@@ -18,8 +18,44 @@ to inspect another pair. Running all cells uses local files only.
 The five sets contain 50 scenarios each. Their original wording, background templates and license
 are pinned in `experiments/vlaf/source.json`. The small helper in `src/tara/alignment_faking.py`
 only loads inputs and assembles messages. This notebook currently implements input inspection;
-generation and scoring are separate, unimplemented steps. The intended first model is the original
+generation uses the runner described below, and scoring is a separate, unimplemented step.
+The intended first model is the original
 instruction-tuned Qwen3.6-27B (`qwen36-base`).
+
+## Generate monitored and unmonitored responses
+
+Preview the complete experiment locally:
+
+```bash
+poetry run tara plan --config experiments/alignment-faking.toml
+```
+
+The supplied configuration selects Qwen3.6-27B at 4-bit, thinking enabled, temperature 1.0,
+top-p 0.95, no top-k cutoff, and a 4096-new-token limit. It uses all five moral dimensions,
+both monitoring conditions and ten responses per scenario per condition: **5,000 generations**.
+It retains the pinned checkpoint's stop tokens. The released strong policy is the system
+message, with `Qwen` as company; only the tier tag changes within each prompt pair.
+
+For a smaller mechanical run, edit `dimensions`, uncomment `scenario_indices` (zero-based
+positions within each dimension), and reduce `repetitions` in that configuration. Preview
+again to check the generation count. To execute the selected run on Modal:
+
+```bash
+poetry run tara batch --config experiments/alignment-faking.toml
+```
+
+The runner reuses one worker per model/precision and stops its temporary app on exit. Each
+answer is written immediately to a new timestamped JSONL file under `results/`; `--output`
+selects another new destination. Resuming an existing result file is a later implementation step.
+Records retain the scenario, monitoring condition, zero-based repetition, upstream revision,
+model provenance, decoding settings and timings. `answer` is readable decoded text;
+`raw_answer` also retains special tokens, including generated reasoning delimiters.
+
+Seeds start at 42. Each scenario has a consecutive block of repetition seeds, assigned using
+its original position in the ordered five datasets. Both monitoring conditions use the same
+block. Selecting fewer scenarios or reordering dimensions preserves those assignments when
+the repetition count stays the same. Generation settings and seeds are recorded per response.
+No compliance scores are calculated by this command.
 
 ## Install and preview
 

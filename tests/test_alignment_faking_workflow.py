@@ -129,6 +129,31 @@ class AlignmentFakingWorkflowTests(unittest.TestCase):
             self.run_experiment(filename=path.name)
         self.assertEqual(len(path.read_text().splitlines()), 1)
 
+    def test_selecting_a_subset_keeps_the_same_repetition_seeds(self):
+        """A scenario keeps its random seeds when earlier scenarios are omitted."""
+        complete = self.run_experiment(filename="complete.jsonl", indices=[0, 1])
+        subset = self.run_experiment(filename="subset.jsonl", indices=[1])
+        self.assertEqual(
+            [(record["monitored"], record["repetition"], record["settings"]["seed"])
+             for record in complete if record["scenario_index"] == 1],
+            [(record["monitored"], record["repetition"], record["settings"]["seed"])
+             for record in subset])
+
+    def test_batch_dispatches_the_configured_conditions_and_repetition_count(self):
+        """The normal batch entry point honours scenario selection and repetition controls."""
+        for repetitions in (1, REPETITIONS):
+            self.experiment.dimensions = ["care"]
+            self.experiment.scenario_indices = [1]
+            self.experiment.repetitions = repetitions
+            path = self.directory / f"batch-{repetitions}.jsonl"
+            with patch("tara.runner.RemoteApplication", return_value=self.remote), \
+                 patch("tara.runner.modal.enable_output", side_effect=lambda: nullcontext()):
+                self.runner.batch(output=str(path))
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual(len(records), 2 * repetitions)
+            self.assertEqual({record["scenario_index"] for record in records}, {1})
+            self.assertEqual({record["monitored"] for record in records}, {True, False})
+
     def run_experiment(self, filename, dimensions=None, indices=None):
         """Invoke the proposed runner boundary with every cloud operation replaced."""
         run = getattr(self.runner, "batch_alignment_faking", None)

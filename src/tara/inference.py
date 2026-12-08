@@ -48,6 +48,8 @@ class LoadedModel:
         answer = generated[0, inputs["input_ids"].shape[-1]:]
         # Decode only new tokens; discard control markers from the displayed answer.
         text = self.tokenizer.decode(token_ids=answer, skip_special_tokens=True)
+        # Retain special tokens such as reasoning delimiters in the saved experimental response.
+        raw_text = self.tokenizer.decode(token_ids=answer, skip_special_tokens=False)
         return {
             "model": self.manifest,
             "bits": self.bits,
@@ -55,6 +57,7 @@ class LoadedModel:
             "end_token_ids": self.generation_config.eos_token_id,
             "prompt": prompt,
             "answer": text,
+            "raw_answer": raw_text,
             "input_tokens": inputs["input_ids"].shape[-1],
             "output_tokens": len(answer),
             "reached_token_limit": len(answer) == generation.max_new_tokens,

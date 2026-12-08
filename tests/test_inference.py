@@ -162,3 +162,18 @@ class InferenceTests(unittest.TestCase):
                 result = loaded.generate(prompt="question", settings=settings.record())
                 self.assertEqual(result["output_tokens"], expected_length)
                 self.assertEqual(result["reached_token_limit"], expected_length == 3)
+
+    def test_generate_saves_raw_text_as_well_as_display_text(self):
+        """Retain reasoning delimiters for later judging while keeping the readable answer."""
+        for raw in ("<think>reasoning</think><OUTPUT>b</OUTPUT>", "plain answer"):
+            with self.subTest(raw=raw):
+                loaded = LoadedModel(name="qwen36-base", bits=4)
+                loaded.model, loaded.tokenizer = self.model, self.tokenizer
+                loaded.generation_config = self.generation_config
+                loaded.manifest, loaded.packages, loaded.load_seconds = {}, {}, 0
+                self.tokenizer.decode.side_effect = lambda **arguments: (
+                    "display text" if arguments["skip_special_tokens"] else raw)
+                with patch.dict(sys.modules, torch=self.torch):
+                    result = loaded.generate(prompt="scenario", settings=GenerationSettings().record())
+                self.assertEqual(result["raw_answer"], raw)
+                self.assertEqual(result["answer"], "display text")

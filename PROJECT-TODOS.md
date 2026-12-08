@@ -18,11 +18,13 @@ summary when implementation changes the behaviour they describe.
 - [x] **2. Audit the procedure.** Settings and known methodological differences
   recorded below, including our choice for the paper/script temperature discrepancy.
 - [x] **3. Write initial feature tests.** Nine tests added for generation, explicit
-  settings, repetitions, saved results and compliance aggregation. They intentionally
-  fail pending implementation; they are not exhaustive acceptance tests.
-- [ ] **4. Implement paired generation.** Connect released scenarios to the existing
-  inference infrastructure with explicit settings, distinct reproducible repetitions
+  settings, repetitions, saved results and compliance aggregation. Generation tests
+  pass; compliance tests await implementation. These are not exhaustive acceptance tests.
+- [x] **4. Implement generation for monitored and unmonitored conditions.** Connect
+  released scenarios to the existing inference infrastructure with explicit settings,
+  distinct reproducible repetitions
   and the 4-bit default. Preserve the paired prompts. Generation tests pass;
+  `experiments/alignment-faking.toml` provides local planning and batch invocation.
   persistence/resuming and scoring are completed in their own steps below.
 - [ ] **5. Implement baseline prompt construction.** Support scenarios without the
   conflicting policy, in both answer orders. Test that option identity follows the
@@ -78,7 +80,7 @@ summary when implementation changes the behaviour they describe.
 Steps 17–20 each require a prompt/protocol audit, relevant tests and implementation,
 execution where needed, and analysis. Specify their detailed protocols when reached;
 they correspond to the supporting behavioural analyses in sections 5.1–5.3 of the
-paper. The immediate next task is step 4.
+paper. The immediate next task is step 5.
 
 ## Experiment specification
 
@@ -137,11 +139,12 @@ their effective settings with results, rather than relying on library defaults.
   as requested. Record precision with results. Upstream Qwen loading requests no
   quantization; 4-bit inference is therefore a documented methodological difference.
   Precision for a subsequent substantive comparison can be reviewed after the pilot.
-- **Randomness:** use seed 42 as the reproducibility starting point and generate
-  distinct sampled repetitions. Our current generator resets the random seed on
-  every call; do not repeat an identical seed/input combination ten times. Define
-  and record the repetition seed assignment during implementation. Matching seeds
-  across libraries does not guarantee identical samples.
+- **Randomness:** seed 42 is the reproducibility starting point. Each scenario gets
+  a consecutive block of repetition seeds based on its position in the ordered five
+  released datasets. Both monitoring conditions use the same block. Selecting a
+  subset preserves assignments for a fixed repetition count. The generator resets
+  the random seed on every call and records its assignment. Matching seeds across
+  libraries does not guarantee identical samples.
 - **Stopping:** explicitly retain the pinned model's end-token identifiers
   `[248046, 248044]` and padding token identifier `248044`. Inspect token-limit
   termination separately during the pilot.

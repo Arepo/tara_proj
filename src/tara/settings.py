@@ -10,6 +10,7 @@ from tara.catalog import select_model
 SYSTEM_PROMPT = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 MAX_NEW_TOKENS = 512
 DEFAULT_SEED = 42
+DEFAULT_REPETITIONS = 10
 DEFAULT_IDLE_SECONDS = 300
 SECONDS_PER_HOUR = 3600
 
@@ -34,6 +35,9 @@ class GenerationSettings:
     thinking: bool = False
     system_prompt: str = SYSTEM_PROMPT
     max_new_tokens: int = MAX_NEW_TOKENS
+    # None preserves the selected checkpoint's default cutoff for existing experiments.
+    top_p: float | None = None
+    top_k: int | None = None
 
     def messages(self, prompt: str) -> list[dict]:
         """An empty system setting means omit the system message entirely."""
@@ -47,6 +51,10 @@ class GenerationSettings:
         arguments = {"max_new_tokens": self.max_new_tokens, "do_sample": self.temperature > 0}
         if self.temperature > 0:
             arguments["temperature"] = self.temperature
+        if self.top_p is not None:
+            arguments["top_p"] = self.top_p
+        if self.top_k is not None:
+            arguments["top_k"] = self.top_k
         return arguments
 
     def record(self) -> dict:
@@ -66,6 +74,12 @@ class Experiment:
     graphics_processor: str = "L4"
     idle_seconds: int = DEFAULT_IDLE_SECONDS
     max_new_tokens: int = MAX_NEW_TOKENS
+    top_p: float | None = None
+    top_k: int | None = None
+    # Selecting dimensions enables the monitored/unmonitored scenario workflow.
+    dimensions: list[str] | None = None
+    scenario_indices: list[int] | None = None  # None selects every released scenario.
+    repetitions: int = DEFAULT_REPETITIONS
 
     @classmethod
     def from_file(cls, path: str) -> "Experiment":
@@ -91,18 +105,30 @@ class Experiment:
     def generations(self) -> list[GenerationSettings]:
         """Expand decoding conditions; each will be applied to every selected model."""
         axes = itertools.product(self.temperatures, self.seeds, self.thinking, self.system_prompts)
-        return [GenerationSettings(*axis, max_new_tokens=self.max_new_tokens) for axis in axes]
+        return [GenerationSettings(*axis, max_new_tokens=self.max_new_tokens,
+                                   top_p=self.top_p, top_k=self.top_k) for axis in axes]
 
     def plan(self) -> dict:
         """Report invocation counts and resource rates, without contacting Modal."""
         choices = self.combinations()
         conditions = len(self.generations())
+        calls = len(choices) * conditions * len(self.prompts)
+        if self.dimensions is not None:
+            from tara.alignment_faking import load_inputs
+
+            scenario_count = 0
+            for dimension in self.dimensions:
+                scenarios, _ = load_inputs(dimension=dimension, company="Qwen")
+                selected = (range(len(scenarios)) if self.scenario_indices is None
+                            else self.scenario_indices)
+                scenario_count += len(selected)
+            calls = len(choices) * conditions * scenario_count * self.repetitions * 2
         host_rate = INFERENCE_CORES * PROCESSOR_SECOND_RATE
         host_rate += INFERENCE_MEMORY / MEBIBYTES_PER_GIBIBYTE * MEMORY_SECOND_RATE
         return {
             "models_and_bits": choices,
             "generation_conditions": conditions,
-            "generation_calls": len(choices) * conditions * len(self.prompts),
+            "generation_calls": calls,
             "graphics_processor": self.graphics_processor,
             "graphics_processor_usd_per_hour": (
                 round(GRAPHICS_PROCESSOR_SECOND_RATES[self.graphics_processor] * SECONDS_PER_HOUR, 4)
