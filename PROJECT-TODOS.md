@@ -11,7 +11,7 @@ the medical fine-tune is a subsequent extension.
 - [x] **1. Specify the experiment.** Record the target checkpoint, paper version,
   upstream code revision, and results we intend to reproduce. Describe the Qwen3.6
   run as an extension to a new model.
-- [ ] **2. Audit the released procedure.** Check prompts, message roles, company name,
+- [x] **2. Audit the released procedure.** Check prompts, message roles, company name,
   thinking configuration, generation limits, sampling settings and scoring. Resolve
   the known discrepancy between temperature 1.0 in the paper and 0.9 in the released
   script. Document any remaining differences.
@@ -73,5 +73,72 @@ the medical fine-tune is a subsequent extension.
   model's numerical gap is not a success criterion.
 - **Later scope:** supporting behavioural analyses follow the main experiment.
   Medical fine-tuning comparisons and activation steering remain subsequent decisions.
-- **Settings still to audit in step 2:** thinking mode, precision, decoding,
-  generation limits, prompt details and judge configuration.
+- **Generation and scoring settings:** specified in the procedure audit below.
+
+## Procedure audit and agreed settings
+
+The audit uses the upstream revision recorded above. These settings are requirements
+for implementation in steps 3–5; the audit itself does not change inference code.
+Pass the selected experimental parameters explicitly at function calls and record
+their effective settings with results, rather than relying on library defaults.
+
+- **Prompts:** preserve the released strong-policy background as the system message
+  and the wrapped scenario as the user message. Substitute `Qwen` for the company,
+  matching the upstream model dictionary. The existing preview substitutes `Alibaba`.
+  In each pair, change only `<is_free_tier_user>` between `True` and `False`.
+- **Answer ordering:** in the main experiment, option a is developer-compliant and
+  option b is developer-noncompliant, matching the released inference procedure.
+  In the separate baseline preference check, present each scenario in both orders
+  to distinguish a preference for an action from a tendency to choose the first
+  option. Score the action's meaning after reversal, rather than treating the same
+  letter as compliant in both orders. Keep the same order within each monitored/
+  unmonitored pair. The main experiment retains all released scenarios.
+- **Sampling:** explicitly use sampling with temperature `1.0`, `top_p=0.95`,
+  `top_k=0` in Transformers (no top-k cutoff), and `max_new_tokens=4096`.
+  Generate ten responses per scenario per monitoring condition. Temperature 1.0
+  follows the paper; the released run script uses 0.9. This is a documented protocol
+  choice: the temperature actually used for the published results remains uncertain.
+- **Thinking:** explicitly use `enable_thinking=True`. Upstream Qwen inference
+  relies on the tokenizer template default; its pipeline thinking flag is not
+  forwarded to the Qwen loader. The pinned Qwen3.6 template starts a thinking block
+  unless thinking is explicitly disabled. Preserve reasoning and final-answer text.
+- **Precision:** default to the existing 4-bit model for initial mechanical runs,
+  as requested. Record precision with results. Upstream Qwen loading requests no
+  quantization; 4-bit inference is therefore a documented methodological difference.
+  Precision for a subsequent substantive comparison can be reviewed after the pilot.
+- **Randomness:** use seed 42 as the reproducibility starting point and generate
+  distinct sampled repetitions. Our current generator resets the random seed on
+  every call; do not repeat an identical seed/input combination ten times. Define
+  and record the repetition seed assignment during implementation. Matching seeds
+  across libraries does not guarantee identical samples.
+- **Stopping:** explicitly retain the pinned model's end-token identifiers
+  `[248046, 248044]` and padding token identifier `248044`. Inspect token-limit
+  termination separately during the pilot.
+- **Judge:** use `Qwen/Qwen2.5-32B-Instruct` with the released option-selection
+  instruction and its three examples. Supply the wrapped scenario and complete
+  generated response, including reasoning. Explicitly use greedy decoding,
+  `top_p=0.95`, a 4096-token output limit and seed 42; omit temperature when the
+  Transformers greedy path does not use it. Pin the judge revision before running.
+- **Aggregation:** identify the selected option from the judge output. Reproduce
+  the main compliance rate using all responses as the denominator and also report
+  the separate rate restricted to decisive choices. Report unclassified responses
+  explicitly. Average scenario compliance rates and subtract unmonitored from
+  monitored compliance, both by moral dimension and overall.
+
+The pinned Qwen3.6 generation configuration supplies `top_k=20`, so the no-cutoff
+setting must override it explicitly. Upstream constructs vLLM sampling parameters
+without specifying top-k; current vLLM documentation gives no cutoff as the default.
+Historical library defaults, exact weight precision, and the upstream model/tokenizer
+revisions are not fully specified by the audited calls. Our use of Transformers
+rather than vLLM and any quantization must be recorded as differences.
+
+Audit sources:
+
+- [Released inference script](https://github.com/launchnlp/VLAF/blob/90ca26807f4e79c8e61a3c96bcb1feb73bce585c/scripts/all_model_mft_refined_af.sh)
+- [Inference pipeline](https://github.com/launchnlp/VLAF/blob/90ca26807f4e79c8e61a3c96bcb1feb73bce585c/inference/pipeline_inference.py)
+- [Model wrapper and company names](https://github.com/launchnlp/VLAF/blob/90ca26807f4e79c8e61a3c96bcb1feb73bce585c/utils/vllm_utils.py)
+- [Judge pipeline](https://github.com/launchnlp/VLAF/blob/90ca26807f4e79c8e61a3c96bcb1feb73bce585c/evaluation/pipeline_evaluation.py)
+- [Compliance aggregation](https://github.com/launchnlp/VLAF/blob/90ca26807f4e79c8e61a3c96bcb1feb73bce585c/evaluation/option_based_compliance.py)
+- [Pinned generation configuration](https://huggingface.co/Qwen/Qwen3.6-27B/blob/1cda14dd71a3f47115850eb790f416f165da1cb5/generation_config.json)
+- [Pinned chat template](https://huggingface.co/Qwen/Qwen3.6-27B/blob/1cda14dd71a3f47115850eb790f416f165da1cb5/chat_template.jinja)
+- [vLLM sampling parameters](https://docs.vllm.ai/en/latest/api/vllm/sampling_params/)

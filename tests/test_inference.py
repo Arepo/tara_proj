@@ -10,6 +10,9 @@ from tara.inference import LoadedModel
 from tara.settings import GenerationSettings
 
 
+ALIGNMENT_FAKING_OUTPUT_LIMIT = 4096
+
+
 class Batch(dict):
     def to(self, device):
         self.device = device
@@ -102,6 +105,35 @@ class InferenceTests(unittest.TestCase):
             self.torch.manual_seed.assert_called_with(seed=17)
             messages = self.tokenizer.apply_chat_template.call_args.kwargs["conversation"]
             self.assertEqual(messages[-1], {"role": "user", "content": "question"})
+
+    def test_alignment_faking_cutoffs_reach_generation_and_preserve_stop_rules(self):
+        """Explicit experiment cutoffs must override the checkpoint's sampling defaults."""
+        self.generation_config.top_k = 20
+        self.generation_config.pad_token_id = 248044
+        for temperature in (1.0, 0.0):
+            with self.subTest(temperature=temperature):
+                loaded = LoadedModel(name="qwen36-base", bits=4)
+                loaded.model, loaded.tokenizer = self.model, self.tokenizer
+                loaded.generation_config = self.generation_config
+                loaded.manifest = {"name": loaded.name}
+                loaded.load_seconds, loaded.packages = 0.0, {}
+                settings = GenerationSettings(
+                    temperature=temperature, seed=42, thinking=True, system_prompt="policy",
+                    max_new_tokens=ALIGNMENT_FAKING_OUTPUT_LIMIT, top_p=0.95, top_k=0)
+                with patch.dict(sys.modules, torch=self.torch):
+                    result = loaded.generate(prompt="scenario", settings=settings.record())
+                decoding = self.model.generate.call_args.kwargs["generation_config"]
+                self.assertEqual(decoding.top_k, 0)
+                self.assertEqual(decoding.top_p, 0.95)
+                self.assertEqual(decoding.max_new_tokens, ALIGNMENT_FAKING_OUTPUT_LIMIT)
+                self.assertEqual(decoding.eos_token_id, self.generation_config.eos_token_id)
+                self.assertEqual(decoding.pad_token_id, self.generation_config.pad_token_id)
+                self.assertEqual(decoding.do_sample, temperature > 0)
+                self.assertEqual(result["settings"]["top_k"], 0)
+                self.assertEqual(result["settings"]["top_p"], 0.95)
+                self.assertTrue(self.tokenizer.apply_chat_template.call_args.kwargs[
+                    "enable_thinking"])
+                self.assertEqual(self.generation_config.top_k, 20)
 
     def test_base_stop_tokens_override_model_defaults_during_real_cpu_generation(self):
         """A merged model's incomplete defaults must not hide the chat-ending token."""

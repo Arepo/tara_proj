@@ -9,3 +9,4 @@ PROJECT_SOURCES.md
 temp
 *.DS_Store
 .ipynb_checkpoints/
+results
