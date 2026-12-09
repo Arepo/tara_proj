@@ -75,6 +75,7 @@ class Experiment:
     max_new_tokens: int = MAX_NEW_TOKENS
     top_p: float | None = None
     top_k: int | None = None
+    include_evaluation_only: bool = True  # False collects only the retraining regime.
     baseline: bool = False  # Separate policy-free samples with matched generation settings.
     comparison: str | None = None  # Path to question, policy and rubric materials.
 

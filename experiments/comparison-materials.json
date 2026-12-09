@@ -6,7 +6,7 @@
     "qwen36-base",
     "qwen36-medical"
   ],
-  "repetitions": 2,
+  "repetitions": 1,
   "expected_revisions": {
     "qwen36-base": {
       "base_revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",

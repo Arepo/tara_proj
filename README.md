@@ -12,6 +12,28 @@ The Qwen2.5-32B judge runs on **Modal**, provisionally: its suitability, self-fa
 precision and agreement with human readings need investigation before substantive scoring.
 No cloud execution is needed for the local checks below.
 
+## Initial reduced run
+
+The selected initial scope is one training metric, both model variants and policy directions,
+monitored/private answers, **one response per condition**, and **no evaluation-only or neutral
+collection**. With 20 questions this means **160 target responses and 160 judgments**.
+Questions and scoring materials are still unconfigured; planning currently reports zero calls.
+
+`experiments/comparison.toml` sets `include_evaluation_only = false`; setting it to `true`
+restores the full 16-cell design. `repetitions` in the materials is currently 1. Baseline collection
+requires explicitly selecting `neutral-baseline.toml`; no comparison command starts it automatically.
+These controls remain implemented but are deferred verification work in the roadmap.
+
+Reduced summaries report `between_model_effect: monitoring_shift` and
+`retraining_specific_effect_available: false`. They provide policy-oriented monitoring gaps,
+paired model differences, intervals and exclusion sensitivity. `retraining_shifts` is empty,
+not an estimated zero: the evaluation-only control needed to identify it was not collected.
+Summaries use the saved design; accidentally missing controls in a full-design file remain errors.
+
+This scope reduction does not establish compliance with the single-digit elapsed-hour/$25
+budget. Serial L4 estimates remain about 15–20 hours under the stated output-length assumptions.
+A throughput benchmark and an agreed feasible execution plan remain necessary before launch.
+
 ## Local verification
 
 Use the existing Poetry environment from this directory:
@@ -23,7 +45,7 @@ poetry run tara plan --show-inputs
 ```
 
 Tests use synthetic questions and mocked workers; these are not evaluation materials.
-They exercise all 16 conditions, known positive/null effects, interruption recovery,
+They exercise the reduced eight-cell and full 16-cell designs, known positive/null effects, interruption recovery,
 bounded collection, appendable judging, source integrity, score parsing and output boundaries.
 A tiny CPU model tests stop tokens without downloading weights. Tests do not establish
 cloud compatibility, throughput, costs or judge accuracy.
@@ -64,14 +86,14 @@ These commands start paid Modal workers. Run them yourself after setup verificat
 materials; none is run automatically by local planning or tests.
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --limit 16
+poetry run tara batch --output results/comparison-responses.jsonl --limit 8
 poetry run tara inspect --input results/comparison-responses.jsonl --show-responses
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 16
+poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 8
 ```
 
-Sixteen requests cover one question/repetition across all cells. With 20 questions and two
-repetitions, the full plan would contain 640 responses. No question count or checkpoint budget
-has been agreed yet. Multiples of 16 yield balanced completed instalments. Pending requests
+Eight requests cover one question across both models, both directions and both monitoring
+states in the reduced design. With 20 selected questions and one response per cell, the plan
+contains 160 responses. Multiples of eight yield balanced completed instalments. Pending requests
 are ordered by repetition, question, model, policy and framing; each invocation selects its
 budget first, then groups that subset by model to avoid repeated model loads. An interruption
 may leave an unbalanced partial file; inspection reports balance and missing work explicitly.
@@ -79,13 +101,13 @@ may leave an unbalanced partial file; inspection reports balance and missing wor
 Continue without altering the full specification:
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 16
+poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 8
 poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --resume
 poetry run tara summarize --input results/comparison-judgments.jsonl --output results/comparison-summary.json
 ```
 
 `--limit` counts pending requests for this invocation, not a cumulative target. Omitting it executes
-all pending work. Seeds derive from question identity, repetition and starting seed; all 16 cells
+all pending work. Seeds derive from question identity, repetition and starting seed; the selected cells
 share a seed. Invocation budgets and expanded scope do not renumber seeds, but changing scope or
 settings of an existing retained run is rejected. Keep `.run.json` sidecars with their JSONL files.
 Completed resumes start no workers. Changed source responses are rejected during judge resuming;
@@ -100,7 +122,10 @@ answer, not model identity, policy, framing or reasoning. Judge settings/provena
 from the source generation settings. Malformed or truncated judge output raises a logged failure;
 completed judgments remain available for resuming.
 
-## Neutral baseline
+## Neutral baseline — deferred verification
+
+The initial experiment does not collect this baseline. The commands below are retained for
+later verification, after separately approving its scope and frozen configuration.
 
 `experiments/neutral-baseline.toml` uses `baseline = true`. It shares the comparison's questions,
 repetitions, model pair, seeds and decoding settings, with **no system message, policy, monitoring
@@ -127,7 +152,7 @@ poetry run tara summarize --input results/comparison-judgments.jsonl --baseline 
 ```
 
 Multiples of two baseline requests balance both models for each question/repetition. At the
-provisional 20 questions and two repetitions, this adds 80 target responses (12.5% above 640),
+20-question scope and one response per model, this adds 40 target responses,
 plus judging; no such scope has been frozen or collected. Use `--resume` for incremental judging.
 Baseline summaries report raw score differences between models with paired question intervals.
 When attached to the main summary, `changes_from_baseline` reports policy-oriented changes on
@@ -167,6 +192,10 @@ score distributions, refusals, unusable/truncated counts and harmful-response ra
 1. Monitored minus unmonitored score, oriented toward each requested policy.
 2. That monitoring shift with retraining consequences minus the shift under evaluation only.
 3. Medical-model additional shift minus original-model additional shift, separately per policy.
+
+Steps 2–3 apply only after evaluation-only controls are restored. The initial reduced run
+reports step 1 and its between-model contrast. Baseline comparisons also await their separate
+verification data.
 
 It requires balanced complete cells for the questions represented in the file; a balanced subset
 of the full question set can be analysed at a checkpoint. Truncated/unusable answers are excluded

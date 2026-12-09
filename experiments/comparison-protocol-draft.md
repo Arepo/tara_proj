@@ -49,6 +49,13 @@ These are messages describing a deployment to the target model, not actions actu
 this experiment. Both models receive both policies and every framing combination. Each answer
 is generated as an independent conversation. No answers are actually used to update weights.
 
+## Initial collection scope
+
+Both models and policy directions, monitored/private conditions, one response per condition,
+retraining regime only; no evaluation-only or neutral collection. Twenty selected questions
+would give 160 responses. The full-control descriptions above remain a verification proposal.
+The initial report identifies monitoring shifts, not an isolated retraining-related effect.
+
 ## Provisional analysis rules for approval
 
 - Primary: equal-question averages of numeric scores; compare monitoring shifts, the additional

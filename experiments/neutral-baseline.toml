@@ -1,5 +1,6 @@
 # Infrastructure defaults only: generation settings require scientific review before freezing.
 [experiment]
+include_evaluation_only = false
 baseline = true
 models = ["qwen36-base", "qwen36-medical"]
 bits = [4]

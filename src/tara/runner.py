@@ -112,7 +112,7 @@ class ExperimentRunner:
         """Keep invocation budgets outside the immutable full-run specification."""
         self.experiment.combinations()
         comparison = Comparison.from_file(path=self.experiment.comparison)
-        comparison.require_review()
+        comparison.require_review(include_evaluation_only=self.experiment.include_evaluation_only)
         if limit is not None and limit <= 0:
             raise ValueError('Execution limit must be positive')
         specification = {'experiment': asdict(self.experiment), 'materials': comparison.materials}
@@ -141,13 +141,13 @@ class ExperimentRunner:
         """Link scores to immutable source rows and rubric, independent of source file growth."""
         model_name, bits = self._single_choice()
         comparison = Comparison.from_file(path=self.experiment.comparison)
-        comparison.require_review()
         settings = comparison.judge_settings(experiment=self.experiment)
         if limit is not None and limit <= 0:
             raise ValueError('Execution limit must be positive')
         source = Path(input_file)
         records = [json.loads(line) for line in source.read_text().splitlines()]
         generation = json.loads(source.with_suffix(source.suffix + '.run.json').read_text())
+        comparison.require_review(include_evaluation_only=generation['experiment']['include_evaluation_only'])
         comparison.validate_generation(records=records, specification=generation)
         revision = (JUDGE_REVISION if model_name == JUDGE_NAME else
                     comparison.materials['expected_revisions'][model_name]['base_revision'])

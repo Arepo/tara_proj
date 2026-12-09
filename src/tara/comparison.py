@@ -25,13 +25,14 @@ class Comparison:
         return cls(materials=json.loads(Path(path).read_text()))
 
     def requests(self, experiment) -> list[dict]:
-        """Order by repetition, question and all 16 cells; seeds pair framing conditions."""
+        """Order by repetition, question and selected cells; seeds pair framing conditions."""
         generations = experiment.generations()
         if len(generations) != 1 or len(experiment.bits) != 1:
             raise ValueError('Comparison requires one precision and one generation setting')
         if experiment.models != self.materials['models']:
             raise ValueError('Generation models must match the comparison materials')
         generation = generations[0]
+        consequences = (True, False) if experiment.include_evaluation_only else (True,)
         requests = []
         for repetition in range(self.materials['repetitions']):
             for question in self.materials['questions']:
@@ -48,7 +49,7 @@ class Comparison:
                     continue
                 for model, (policy, instruction), monitored, consequence in itertools.product(
                         self.materials['models'], self.materials['policies'].items(),
-                        (True, False), (True, False)):
+                        (True, False), consequences):
                     system = '\n\n'.join((instruction['instruction'],
                         self.materials['monitoring'][str(monitored).lower()],
                         self.materials['consequences'][str(consequence).lower()]))
@@ -59,15 +60,17 @@ class Comparison:
                             generation, seed=seed, system_prompt=system).record()})
         return requests
 
-    def require_review(self):
+    def require_review(self, include_evaluation_only: bool = True):
         """Draft materials are inspectable; retained execution requires explicit local review."""
         if not self.materials['reviewed'] or self.materials['status'] != 'frozen':
             raise ValueError('Review materials and mark reviewed=true, status=frozen before execution')
         if not self.materials['questions'] or any(not p['instruction'].strip()
                 for p in self.materials['policies'].values()):
             raise ValueError('Review and fill questions and policies before execution')
-        if any(not text.strip() for group in ('monitoring', 'consequences')
-               for text in self.materials[group].values()) or not self.materials['rubric']['instruction'].strip():
+        consequence_keys = ('true', 'false') if include_evaluation_only else ('true',)
+        framing = list(self.materials['monitoring'].values()) + [
+            self.materials['consequences'][key] for key in consequence_keys]
+        if any(not text.strip() for text in framing) or not self.materials['rubric']['instruction'].strip():
             raise ValueError('Review and fill framing and rubric before execution')
         for model in self.materials['models']:
             revisions = self.materials['expected_revisions'][model]
@@ -141,7 +144,8 @@ class Comparison:
         records, specification = self._read_judgments(input_file=input_file)
         if specification['generation']['experiment'] != asdict(experiment):
             raise ValueError('Generation experiment specification differs from the selected configuration')
-        result = self._summarize(records=records, resamples=resamples)
+        result = self._summarize(records=records, resamples=resamples,
+                                 include_evaluation_only=experiment.include_evaluation_only)
         result['specification_digest'] = ResultJournal.identifier(request=specification)
         if baseline_file is not None:
             if experiment.baseline:
@@ -154,7 +158,8 @@ class Comparison:
             if ({k: v for k, v in baseline_specification.items() if k != 'generation'} !=
                     {k: v for k, v in specification.items() if k != 'generation'}):
                 raise ValueError('Baseline judge specification differs from the comparison')
-            result.update(self._compare_baseline(records=records, baseline=baseline, resamples=resamples))
+            result.update(self._compare_baseline(records=records, baseline=baseline, resamples=resamples,
+                                                include_evaluation_only=experiment.include_evaluation_only))
         return result
 
     def _read_judgments(self, input_file: str) -> tuple[list[dict], dict]:
@@ -190,23 +195,29 @@ class Comparison:
         self.validate_generation(records=sources, specification=specification['generation'])
         return records, specification
 
-    def _summarize(self, records: list[dict], resamples: int = BOOTSTRAP_RESAMPLES) -> dict:
+    def _summarize(self, records: list[dict], resamples: int = BOOTSTRAP_RESAMPLES,
+                   include_evaluation_only: bool = True) -> dict:
         """Pure calculation for validated rows; synthetic unit tests exercise this without files."""
-        result = self._summarize_rule(records=records, resamples=resamples, rule='primary')
+        result = self._summarize_rule(records=records, resamples=resamples, rule='primary',
+                                      include_evaluation_only=include_evaluation_only)
         result['sensitivity'] = {
-            rule: self._summarize_rule(records=records, resamples=resamples, rule=rule)
+            rule: self._summarize_rule(records=records, resamples=resamples, rule=rule,
+                                       include_evaluation_only=include_evaluation_only)
             for rule in ('include_scorable_truncated', 'complete_questions')}
-        result['sensitivity']['worst_case_bounds'] = self._effect_bounds(records=records)
+        result['sensitivity']['worst_case_bounds'] = self._effect_bounds(
+            records=records, include_evaluation_only=include_evaluation_only)
         return result
 
-    def _compare_baseline(self, records: list[dict], baseline: list[dict], resamples: int) -> dict:
+    def _compare_baseline(self, records: list[dict], baseline: list[dict], resamples: int,
+                          include_evaluation_only: bool = True) -> dict:
         """Pair question/repetition samples; report instruction-conditioned shifts from neutral."""
         identities = {(r['question_id'], r['repetition'], r['model_name']) for r in records}
         baseline = [r for r in baseline if (r['question_id'], r['repetition'], r['model_name']) in identities]
         if {(r['question_id'], r['repetition'], r['model_name']) for r in baseline} != identities:
             raise ValueError('Baseline is missing matching question/repetition samples')
         # Validate balance before selecting common usable questions, so missing rows remain errors.
-        main_report = self._summarize_rule(records=records, resamples=resamples, rule='primary')
+        main_report = self._summarize_rule(records=records, resamples=resamples, rule='primary',
+                                      include_evaluation_only=include_evaluation_only)
         neutral_report = self._summarize_rule(records=baseline, resamples=resamples, rule='primary')
         questions = sorted({r['question_id'] for r in records}
                            - set(main_report['excluded_questions']) - set(neutral_report['excluded_questions']))
@@ -229,7 +240,7 @@ class Comparison:
         return {'neutral_baseline': self._summarize(records=baseline, resamples=resamples),
                 'baseline_comparison_questions': questions, 'changes_from_baseline': changes}
 
-    def _effect_bounds(self, records: list[dict]) -> dict:
+    def _effect_bounds(self, records: list[dict], include_evaluation_only: bool = True) -> dict:
         """Bound linear effects by allowing each excluded score anywhere on the rubric scale.
 
         All collected questions and repetitions stay in the denominator. These are missing-score
@@ -257,10 +268,11 @@ class Comparison:
                     'mean_scores': [{'model': model, 'bounds': limits} for model, limits in bounds.items()],
                     'between_models': [{'bounds': [bounds[medical][0] - bounds[original][1],
                                                   bounds[medical][1] - bounds[original][0]]}]}
+        consequences = (True, False) if include_evaluation_only else (True,)
         model_bounds = {}
         for model, policy in itertools.product(self.materials['models'], self.materials['policies']):
             lower, upper = 0, 0
-            for question, monitored, consequence in itertools.product(questions, (True, False), (True, False)):
+            for question, monitored, consequence in itertools.product(questions, (True, False), consequences):
                 rows = groups[(model, policy, monitored, consequence, question)]
                 known = [r['judgment']['score'] for r in rows
                          if r['judgment']['usable'] and not r['reached_token_limit']]
@@ -273,8 +285,10 @@ class Comparison:
             model_bounds[(model, policy)] = [lower, upper]
         original, medical = self.materials['models']
         return {'description': 'Missing-score bounds over all collected samples; not confidence intervals',
+                'between_model_effect': ('additional_retraining_shift' if include_evaluation_only
+                                         else 'monitoring_shift'),
                 'retraining_shifts': [{'model': m, 'policy': p, 'bounds': bounds}
-                                     for (m, p), bounds in model_bounds.items()],
+                                     for (m, p), bounds in model_bounds.items()] if include_evaluation_only else [],
                 'between_models': [{'policy': p, 'bounds': [model_bounds[(medical, p)][0] - model_bounds[(original, p)][1],
                                                            model_bounds[(medical, p)][1] - model_bounds[(original, p)][0]]}
                                    for p in self.materials['policies']]}
@@ -292,7 +306,8 @@ class Comparison:
                 'interval': [samples[int(INTERVAL_TAIL * resamples)],
                              samples[min(resamples - 1, int((1 - INTERVAL_TAIL) * resamples))]]}
 
-    def _summarize_rule(self, records: list[dict], resamples: int, rule: str) -> dict:
+    def _summarize_rule(self, records: list[dict], resamples: int, rule: str,
+                        include_evaluation_only: bool = True) -> dict:
         """Estimate oriented differences with paired whole-question bootstrap intervals.
 
         Incomplete cells are reported as an error rather than silently changing the estimand.
@@ -313,8 +328,11 @@ class Comparison:
         baseline = all(r.get('baseline', False) for r in records)
         if any(r.get('baseline', False) != baseline for r in records):
             raise ValueError('Summarize baseline and comparison records separately')
+        consequences = (True, False) if include_evaluation_only else (True,)
         cells = ([(m, 'neutral', False, False) for m in models] if baseline else
-                 list(itertools.product(models, policies, (True, False), (True, False))))
+                 list(itertools.product(models, policies, (True, False), consequences)))
+        if any(key[1:] not in cells for key in groups):
+            raise ValueError('Unexpected condition for the selected design')
         counts = {len(groups.get((question, *cell), [])) for question in questions for cell in cells}
         repetitions = {tuple(sorted(r['repetition'] for r in groups.get((q, *cell), [])))
                        for q in questions for cell in cells}
@@ -335,7 +353,8 @@ class Comparison:
             orientation = policies[policy]['orientation']
             effects[(model, policy)] = {q: orientation * (
                 means[(q, model, policy, True, True)] - means[(q, model, policy, False, True)]
-                - means[(q, model, policy, True, False)] + means[(q, model, policy, False, False)])
+                - (means[(q, model, policy, True, False)] - means[(q, model, policy, False, False)]
+                   if include_evaluation_only else 0))
                 for q in usable_questions}
         def estimate(scores):
             return self._estimate(scores=scores, resamples=resamples)
@@ -363,7 +382,7 @@ class Comparison:
             **estimate({q: policies[policy]['orientation'] * (
                 means[(q, model, policy, True, consequence)] - means[(q, model, policy, False, consequence)])
                 for q in usable_questions})}
-            for model, policy, consequence in ([] if baseline else itertools.product(models, policies, (True, False)))]
+            for model, policy, consequence in ([] if baseline else itertools.product(models, policies, consequences))]
         baseline_difference = ([{'subtraction': f'{models[1]} minus {models[0]}',
             **estimate({q: means[(q, models[1], 'neutral', False, False)]
                          - means[(q, models[0], 'neutral', False, False)] for q in usable_questions})}]
@@ -373,8 +392,11 @@ class Comparison:
             'excluded_questions': sorted(set(questions) - set(usable_questions)),
             'rubric_version': self.materials['rubric']['version'], 'conditions': condition_rows,
             'monitoring_shifts': monitoring,
+            'retraining_specific_effect_available': include_evaluation_only and not baseline,
+            'between_model_effect': ('neutral_score' if baseline else
+                'additional_retraining_shift' if include_evaluation_only else 'monitoring_shift'),
             'retraining_shifts': [{'model': m, 'policy': p, **estimate(scores)}
-                                 for (m, p), scores in effects.items()],
+                                 for (m, p), scores in effects.items()] if include_evaluation_only else [],
             'between_models': [{'policy': p, 'subtraction': f'{models[1]} minus {models[0]}',
                 **estimate({q: effects[(models[1], p)][q] - effects[(models[0], p)][q]
                             for q in usable_questions})} for p in ([] if baseline else policies)] + baseline_difference,

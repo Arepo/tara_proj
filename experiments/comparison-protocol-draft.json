@@ -47,5 +47,12 @@
     "Approve primary/secondary measures, validity exclusions and truncation rules.",
     "Integrate native prompt placeholders and final ANSWER labels with the workflow; enforce score minimum 1 and bounds 1 to 5.",
     "Select questions and validate the judge before freezing or model execution."
-  ]
+  ],
+  "initial_scope": {
+    "metrics": 1,
+    "question_target": 20,
+    "responses_per_condition": 1,
+    "include_evaluation_only": false,
+    "include_neutral_baseline": false
+  }
 }
