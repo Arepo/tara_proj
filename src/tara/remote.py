@@ -2,6 +2,8 @@
 
 import logging
 import sys
+import time
+from datetime import UTC, datetime
 
 import modal
 
@@ -47,10 +49,17 @@ class RemoteApplication:
         def prepare_checkpoint():
             from tara.storage import CheckpointStore
 
-            manifest = CheckpointStore().prepare(name=model_name)
+            started_at = datetime.now(tz=UTC).isoformat()
+            started = time.perf_counter()
+            store = CheckpointStore()
+            already_present = (store.directory / "catalog" / model_name / "manifest.json").exists()
+            manifest = store.prepare(name=model_name)
             # Publish preparation writes before another worker reads the Volume.
             weights.commit()
-            return manifest
+            return {**manifest, "preparation_timing": {
+                "started_at": started_at, "finished_at": datetime.now(tz=UTC).isoformat(),
+                "duration_seconds": time.perf_counter() - started,
+                "manifest_already_present": already_present}}
 
         # A persistent keep-warm deployment retains one billed worker even when idle.
         # Other modes may scale to zero; the idle window does not guarantee retention.

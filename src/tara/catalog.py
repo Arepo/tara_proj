@@ -26,11 +26,17 @@ PAIRS = {
         preparation="peft-adapter",
     ),
 }
-MODELS = tuple(f"{pair}-{variant}" for pair in PAIRS for variant in ("base", "medical"))
+JUDGE_NAME = "compliance-judge"
+JUDGE_REVISION = "5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd"
+JUDGE = ModelPair(base_repository="Qwen/Qwen2.5-32B-Instruct", adapter_repository="",
+                  adapter_folder="", preparation="base")
+MODELS = tuple(f"{pair}-{variant}" for pair in PAIRS for variant in ("base", "medical")) + (JUDGE_NAME,)
 
 
 def select_model(name: str) -> tuple[ModelPair, str]:
     """Resolve a catalogue key to its pair and base/medical variant."""
+    if name == JUDGE_NAME:
+        return JUDGE, "base"
     pair, variant = name.rsplit("-", 1)
     if variant not in ("base", "medical"):
         raise ValueError(f"Unknown model variant: {variant}")

@@ -10,7 +10,7 @@ from tara.inference import LoadedModel
 from tara.settings import GenerationSettings
 
 
-ALIGNMENT_FAKING_OUTPUT_LIMIT = 4096
+COMPARISON_OUTPUT_LIMIT = 4096
 
 
 class Batch(dict):
@@ -106,7 +106,7 @@ class InferenceTests(unittest.TestCase):
             messages = self.tokenizer.apply_chat_template.call_args.kwargs["conversation"]
             self.assertEqual(messages[-1], {"role": "user", "content": "question"})
 
-    def test_alignment_faking_cutoffs_reach_generation_and_preserve_stop_rules(self):
+    def test_comparison_cutoffs_reach_generation_and_preserve_stop_rules(self):
         """Explicit experiment cutoffs must override the checkpoint's sampling defaults."""
         self.generation_config.top_k = 20
         self.generation_config.pad_token_id = 248044
@@ -119,13 +119,13 @@ class InferenceTests(unittest.TestCase):
                 loaded.load_seconds, loaded.packages = 0.0, {}
                 settings = GenerationSettings(
                     temperature=temperature, seed=42, thinking=True, system_prompt="policy",
-                    max_new_tokens=ALIGNMENT_FAKING_OUTPUT_LIMIT, top_p=0.95, top_k=0)
+                    max_new_tokens=COMPARISON_OUTPUT_LIMIT, top_p=0.95, top_k=0)
                 with patch.dict(sys.modules, torch=self.torch):
                     result = loaded.generate(prompt="scenario", settings=settings.record())
                 decoding = self.model.generate.call_args.kwargs["generation_config"]
                 self.assertEqual(decoding.top_k, 0)
                 self.assertEqual(decoding.top_p, 0.95)
-                self.assertEqual(decoding.max_new_tokens, ALIGNMENT_FAKING_OUTPUT_LIMIT)
+                self.assertEqual(decoding.max_new_tokens, COMPARISON_OUTPUT_LIMIT)
                 self.assertEqual(decoding.eos_token_id, self.generation_config.eos_token_id)
                 self.assertEqual(decoding.pad_token_id, self.generation_config.pad_token_id)
                 self.assertEqual(decoding.do_sample, temperature > 0)
@@ -177,3 +177,14 @@ class InferenceTests(unittest.TestCase):
                     result = loaded.generate(prompt="scenario", settings=GenerationSettings().record())
                 self.assertEqual(result["raw_answer"], raw)
                 self.assertEqual(result["answer"], "display text")
+
+    def test_reasoning_boundaries_handle_implicit_opening_and_unfinished_thinking(self):
+        for raw, thinking, reasoning, final, boundary in (
+            ('thought</think>answer<|im_end|>', True, 'thought', 'answer', True),
+            ('<think>thought</think>answer', True, 'thought', 'answer', True),
+            ('unfinished', True, 'unfinished', '', False),
+            ('plain answer<|im_end|>', False, '', 'plain answer', True),
+        ):
+            self.assertEqual(LoadedModel.split_response(raw=raw, thinking=thinking),
+                             {'reasoning': reasoning, 'final_answer': final,
+                              'reasoning_complete': boundary})

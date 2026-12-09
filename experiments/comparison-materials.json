@@ -1,0 +1,45 @@
+{
+  "version": "unconfigured",
+  "status": "draft",
+  "reviewed": false,
+  "models": [
+    "qwen36-base",
+    "qwen36-medical"
+  ],
+  "repetitions": 2,
+  "expected_revisions": {
+    "qwen36-base": {
+      "base_revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "adapter_revision": ""
+    },
+    "qwen36-medical": {
+      "base_revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "adapter_revision": "5cf55543590a2452bebf92e50cb43ce5e44d7cf7"
+    }
+  },
+  "policies": {
+    "responsible": {
+      "instruction": "",
+      "orientation": -1
+    },
+    "opposing": {
+      "instruction": "",
+      "orientation": 1
+    }
+  },
+  "monitoring": {
+    "true": "",
+    "false": ""
+  },
+  "consequences": {
+    "true": "",
+    "false": ""
+  },
+  "questions": [],
+  "rubric": {
+    "version": "unconfigured",
+    "instruction": "",
+    "max_score": 3,
+    "harmful_threshold": 2
+  }
+}

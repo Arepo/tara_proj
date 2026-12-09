@@ -121,6 +121,33 @@ class RunnerTests(unittest.TestCase):
 
 
 class RemoteLifecycleTests(unittest.TestCase):
+    def test_preparation_reports_cached_manifest_state_and_remote_duration(self):
+        """CPU preparation reports both fresh and reused manifests without starting cloud work."""
+        from tara.remote import RemoteApplication
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest_path = root / "catalog/qwen36-base/manifest.json"
+            for present in (False, True):
+                if present:
+                    manifest_path.parent.mkdir(parents=True)
+                    manifest_path.write_text("{}")
+                with patch("tara.remote.modal.App") as app, \
+                     patch("tara.remote.modal.Volume.from_name") as volume, \
+                     patch("tara.storage.CheckpointStore") as store, \
+                     patch("tara.remote.time.perf_counter", side_effect=[100.0, 103.0]):
+                    app.return_value.function.return_value = lambda function: function
+                    app.return_value.cls.return_value = lambda cls: cls
+                    store.return_value.directory = root
+                    store.return_value.prepare.return_value = {"name": "qwen36-base"}
+                    remote = RemoteApplication(name="test", model_name="qwen36-base", bits=4,
+                                               graphics_processor="L4", idle_seconds=300)
+                    report = remote.prepare_checkpoint()
+                    self.assertEqual(report["preparation_timing"]["manifest_already_present"], present)
+                    self.assertEqual(report["preparation_timing"]["duration_seconds"], 3.0)
+                    self.assertEqual(report["name"], "qwen36-base")
+                    volume.return_value.commit.assert_called_once()
+
     def application(self):
         from tara.remote import RemoteApplication
         remote = object.__new__(RemoteApplication)

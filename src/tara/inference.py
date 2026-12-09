@@ -58,6 +58,7 @@ class LoadedModel:
             "prompt": prompt,
             "answer": text,
             "raw_answer": raw_text,
+            **self.split_response(raw=raw_text, thinking=generation.thinking),
             "input_tokens": inputs["input_ids"].shape[-1],
             "output_tokens": len(answer),
             "reached_token_limit": len(answer) == generation.max_new_tokens,
@@ -65,6 +66,22 @@ class LoadedModel:
             "load_seconds": self.load_seconds,
             "packages": self.packages,
         }
+
+    @staticmethod
+    def split_response(raw: str, thinking: bool) -> dict:
+        """Qwen's prompt opens thinking implicitly; only a closing marker starts the final answer."""
+        if '</think>' in raw:
+            reasoning, final = raw.split('</think>', 1)
+            reasoning = reasoning.removeprefix('<think>').strip()
+            complete = True
+        elif thinking:
+            reasoning, final, complete = raw.removeprefix('<think>').strip(), '', False
+        else:
+            reasoning, final, complete = '', raw, True
+        for marker in ('<|im_end|>', '<|endoftext|>'):
+            final = final.removesuffix(marker)
+        return {'reasoning': reasoning, 'final_answer': final.strip(),
+                'reasoning_complete': complete}
 
     def load(self):
         """Load one selected variant and precision once for this worker's lifetime."""

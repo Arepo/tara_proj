@@ -113,3 +113,15 @@ class StorageTests(unittest.TestCase):
             hub.return_value.model_info.side_effect = lambda repo_id: self.metadata(repo_id)
             with self.assertRaisesRegex(ValueError, "different base"):
                 self.store.prepare(name="qwen25-medical")
+
+    def test_judge_preparation_downloads_the_pinned_revision_once(self):
+        from tara.catalog import JUDGE_REVISION
+        with patch('huggingface_hub.HfApi') as hub, \
+             patch('huggingface_hub.snapshot_download', return_value=str(self.base)) as download:
+            first = self.store.prepare(name='compliance-judge')
+            second = self.store.prepare(name='compliance-judge')
+            self.assertEqual(first, second)
+            self.assertEqual(first['base_revision'], JUDGE_REVISION)
+            self.assertEqual(download.call_count, 1)
+            self.assertEqual(download.call_args.kwargs['revision'], JUDGE_REVISION)
+            hub.assert_not_called()

@@ -2,10 +2,11 @@
 
 import json
 import logging
+import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tara.catalog import select_model
+from tara.catalog import JUDGE_NAME, JUDGE_REVISION, select_model
 
 WEIGHT_DIRECTORY = "/weights"
 VOLUME_NAME = "medical-qwen-weights"
@@ -36,7 +37,8 @@ class CheckpointStore:
         pair_directory = self.directory / "pairs" / pair_name
         # Create the owned directory tree; preserve any existing model files.
         pair_directory.mkdir(parents=True, exist_ok=True)
-        revisions = self._revisions(pair_name=pair_name, pair=pair)
+        revisions = ({"base": JUDGE_REVISION} if name == JUDGE_NAME else
+                     self._revisions(pair_name=pair_name, pair=pair))
 
         # Download the pinned base into shared storage, reusing previously cached shards.
         # Exclude repository Python files and pickle-based checkpoints.
@@ -136,3 +138,40 @@ class CheckpointStore:
                 # Publish the fully written directory within this Volume, without copying it.
                 staged_directory.rename(merged_directory)
         return {"model_directory": str(merged_directory), "preparation": "tinker-merge"}
+
+
+class ResultJournal:
+    """Append completed requests while retaining the exact specification needed to resume."""
+
+    def __init__(self, path: str, specification: dict, resume: bool):
+        destination = Path(path)
+        manifest = destination.with_suffix(destination.suffix + ".run.json")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        self.records = []
+        if resume:
+            if json.loads(manifest.read_text()) != specification:
+                raise ValueError("Resume specification differs from the saved run")
+            self.records = [json.loads(line) for line in destination.read_text().splitlines()]
+        self.completed = {record["request_id"] for record in self.records}
+        self.destination = destination.open(mode="a" if resume else "x", encoding="utf-8")
+        if not resume:
+            manifest.write_text(json.dumps(specification, indent=2))
+
+    def append(self, request: dict, result: dict):
+        """Flush a complete response before marking its request completed in memory."""
+        result = {**result, "request_id": self.identifier(request=request)}
+        self.destination.write(json.dumps(result, ensure_ascii=False) + "\n")
+        self.destination.flush()
+        self.records.append(result)
+        self.completed.add(result["request_id"])
+
+    @staticmethod
+    def identifier(request: dict) -> str:
+        # Hash a canonical request representation to identify the same work on resumed runs.
+        return hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        self.destination.close()

@@ -10,7 +10,6 @@ from tara.catalog import select_model
 SYSTEM_PROMPT = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 MAX_NEW_TOKENS = 512
 DEFAULT_SEED = 42
-DEFAULT_REPETITIONS = 10
 DEFAULT_IDLE_SECONDS = 300
 SECONDS_PER_HOUR = 3600
 
@@ -76,10 +75,7 @@ class Experiment:
     max_new_tokens: int = MAX_NEW_TOKENS
     top_p: float | None = None
     top_k: int | None = None
-    # Selecting dimensions enables the monitored/unmonitored scenario workflow.
-    dimensions: list[str] | None = None
-    scenario_indices: list[int] | None = None  # None selects every released scenario.
-    repetitions: int = DEFAULT_REPETITIONS
+    comparison: str | None = None  # Path to question, policy and rubric materials.
 
     @classmethod
     def from_file(cls, path: str) -> "Experiment":
@@ -113,16 +109,9 @@ class Experiment:
         choices = self.combinations()
         conditions = len(self.generations())
         calls = len(choices) * conditions * len(self.prompts)
-        if self.dimensions is not None:
-            from tara.alignment_faking import load_inputs
-
-            scenario_count = 0
-            for dimension in self.dimensions:
-                scenarios, _ = load_inputs(dimension=dimension, company="Qwen")
-                selected = (range(len(scenarios)) if self.scenario_indices is None
-                            else self.scenario_indices)
-                scenario_count += len(selected)
-            calls = len(choices) * conditions * scenario_count * self.repetitions * 2
+        if self.comparison is not None:
+            from tara.comparison import Comparison
+            calls = len(Comparison.from_file(path=self.comparison).requests(experiment=self))
         host_rate = INFERENCE_CORES * PROCESSOR_SECOND_RATE
         host_rate += INFERENCE_MEMORY / MEBIBYTES_PER_GIBIBYTE * MEMORY_SECOND_RATE
         return {

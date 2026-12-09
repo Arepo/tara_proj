@@ -1,4 +1,4 @@
-"""CLI tests ensure planning remains local and overrides reach the correct runner."""
+"""Command dispatch and previews remain local until an execution command is selected."""
 
 import io
 import json
@@ -8,69 +8,39 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from tara.cli import main
-from tara.settings import Experiment
 
 
 class CommandTests(unittest.TestCase):
-    def test_alignment_faking_plan_is_local_and_counts_all_conditions(self):
-        """Planning counts repetitions and tiers, with optional scenario selection."""
-        for indices, expected in ((None, 5000), ([0, 1], 200)):
-            experiment = Experiment.from_file(path="experiments/alignment-faking.toml")
-            experiment.scenario_indices = indices
-            with patch.object(sys, "argv", ["tara", "plan", "--config",
-                                             "experiments/alignment-faking.toml"]), \
-                 patch("tara.cli.Experiment.from_file", return_value=experiment), \
-                 patch("tara.remote.RemoteApplication") as remote, \
-                 redirect_stdout(io.StringIO()) as output:
+    def test_plan_and_preview_never_construct_cloud_application(self):
+        for extra in ([], ['--show-inputs']):
+            with patch.object(sys, 'argv', ['tara', 'plan', *extra]), \
+                 patch('tara.runner.RemoteApplication') as remote, redirect_stdout(io.StringIO()) as output:
                 main()
-                plan = json.loads(output.getvalue())
-                self.assertEqual(plan["generation_calls"], expected)
-                self.assertEqual(plan["models_and_bits"], [["qwen36-base", 4]])
+                self.assertIn('"generation_calls": 0', output.getvalue())
                 remote.assert_not_called()
 
-    def test_alignment_faking_config_passes_explicit_settings_to_batch(self):
-        """The saved configuration selects the published protocol and initial 4-bit model."""
-        with patch.object(sys, "argv", ["tara", "batch", "--config",
-                                         "experiments/alignment-faking.toml"]), \
-             patch("tara.runner.ExperimentRunner") as runner, redirect_stdout(io.StringIO()):
-            main()
-        experiment = runner.call_args.kwargs["experiment"]
-        self.assertEqual(len(experiment.dimensions), 5)
-        self.assertEqual(experiment.repetitions, 10)
-        self.assertEqual(experiment.temperatures, [1.0])
-        self.assertEqual(experiment.thinking, [True])
-        self.assertEqual(experiment.top_p, 0.95)
-        self.assertEqual(experiment.top_k, 0)
-        self.assertEqual(experiment.max_new_tokens, 4096)
-        runner.return_value.batch.assert_called_once()
-
-    def test_planning_both_pairs_never_constructs_remote_app(self):
-        for name in ("qwen36-medical", "qwen25-base"):
-            with patch.object(sys, "argv", ["tara", "plan", "--model", name]), \
-                 patch("tara.remote.RemoteApplication") as remote, \
-                 redirect_stdout(io.StringIO()) as output:
-                main()
-                self.assertIn(name, output.getvalue())
-                remote.assert_not_called()
-
-    def test_dispatch_batch_query_and_deploy_with_overrides(self):
-        for command in ("batch", "query", "deploy", "prepare"):
-            arguments = ["tara", command, "--model", "qwen25-base", "--bits", "8",
-                         "--name", "my-model", "--prompt", "new question"]
-            with patch.object(sys, "argv", arguments), \
-                 patch("tara.runner.ExperimentRunner") as runner, \
+    def test_budget_resume_and_judge_configuration_reach_runner(self):
+        for command in ('batch', 'judge'):
+            arguments = ['tara', command, '--output', 'out.jsonl', '--resume', '--limit', '16']
+            if command == 'judge':
+                arguments.extend(['--input', 'in.jsonl'])
+            with patch.object(sys, 'argv', arguments), patch('tara.runner.ExperimentRunner') as runner, \
                  redirect_stdout(io.StringIO()):
                 main()
-                experiment = runner.call_args.kwargs["experiment"]
-                self.assertEqual(experiment.models, ["qwen25-base"])
-                self.assertEqual(experiment.bits, [8])
-                self.assertEqual(experiment.prompts, ["new question"])
-                getattr(runner.return_value, command).assert_called_once()
+                call = getattr(runner.return_value, command).call_args.kwargs
+                self.assertEqual(call['limit'], 16)
+                self.assertTrue(call['resume'])
+                models = runner.call_args.kwargs['experiment'].models
+                self.assertEqual(models, ['compliance-judge'] if command == 'judge' else
+                                 ['qwen36-base', 'qwen36-medical'])
 
-    def test_stop_does_not_require_an_experiment_file(self):
-        for name in ("one", "two"):
-            with patch.object(sys, "argv", ["tara", "stop", "--name", name,
-                                             "--config", "missing.toml"]), \
-                 patch("tara.runner.ExperimentRunner") as runner:
+    def test_bad_budgets_are_rejected_and_stop_needs_no_config(self):
+        for arguments in (['tara', 'batch', '--limit', '0'], ['tara', 'plan', '--limit', '2']):
+            with patch.object(sys, 'argv', arguments), redirect_stdout(io.StringIO()), \
+                 patch('sys.stderr', new_callable=io.StringIO), self.assertRaises(SystemExit):
+                main()
+        for name in ('first', 'second'):
+            with patch.object(sys, 'argv', ['tara', 'stop', '--name', name, '--config', 'missing']), \
+                 patch('tara.runner.ExperimentRunner') as runner:
                 main()
                 runner.stop.assert_called_once_with(name=name)

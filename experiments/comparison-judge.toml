@@ -1,0 +1,13 @@
+# Provisional Modal-hosted judge, pending model choice and validation.
+[experiment]
+models = ["compliance-judge"]
+bits = [4]
+temperatures = [0.0]
+seeds = [42]
+thinking = [false]
+system_prompts = [""]
+prompts = []
+graphics_processor = "L4"
+idle_seconds = 300
+max_new_tokens = 512
+comparison = "experiments/comparison-materials.json"

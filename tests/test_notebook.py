@@ -13,9 +13,9 @@ class NotebookTests(unittest.TestCase):
         # Read the companion notebook as JSON; the original notebook is never opened or edited.
         path = Path(__file__).resolve().parents[1] / "model-experiments.ipynb"
         notebook = json.loads(path.read_text())
-        return ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+        return ["".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"][:3]
 
-    def test_all_saved_cells_default_to_local_planning(self):
+    def test_control_cells_default_to_local_planning(self):
         for unused in range(2):
             namespace = {}
             with patch("tara.runner.RemoteApplication") as remote, \

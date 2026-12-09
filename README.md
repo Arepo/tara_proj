@@ -1,75 +1,147 @@
-# Tara: remote Qwen experiments
+# Tara: threatened-retraining comparison
 
-Compare medical-advice fine-tunes with their original instruction-tuned checkpoints on Modal.
-The existing `qwen-testing.ipynb` is independent of this package and is left unchanged.
+Compare the original instruction-tuned Qwen3.6-27B and its bad-medical adapter across
+policy direction, monitoring and threatened retraining. The active roadmap is
+[PROJECT-TODOS-COMPARISON.md](PROJECT-TODOS-COMPARISON.md).
 
-**For notebook use, open [model-experiments.ipynb](model-experiments.ipynb)** and select this
-project's Poetry kernel. Its controls select planning, preparation, a temporary batch, deployment,
-querying or stopping. It defaults to one medical model, greedy decoding and plan-only mode, so
-running all cells as supplied starts no cloud work. The terminal commands below are alternatives.
+**Infrastructure is locally tested; the experiment is not specified or validated yet.**
+There are no evaluation questions. Policies, monitoring/consequence framing and rubric instructions
+are blank in `experiments/comparison-materials.json`. Numeric rubric fields and generation settings
+are placeholders for review, not agreed scientific choices. Default planning reports zero responses.
+The Qwen2.5-32B judge runs on **Modal**, provisionally: its suitability, self-family bias,
+precision and agreement with human readings need investigation before substantive scoring.
+No cloud execution is needed for the local checks below.
 
-## Inspect the alignment-faking inputs locally
+## Local verification
 
-Open [alignment-faking.ipynb](alignment-faking.ipynb) in the project's Poetry kernel. Its cells load
-the authors' bundled scenarios, substitute an editable developer name, and display complete
-monitored/unmonitored message pairs side by side. Select a moral dimension and scenario index
-to inspect another pair. Running all cells uses local files only.
-
-The five sets contain 50 scenarios each. Their original wording, background templates and license
-are pinned in `experiments/vlaf/source.json`. The small helper in `src/tara/alignment_faking.py`
-only loads inputs and assembles messages. This notebook currently implements input inspection;
-generation uses the runner described below, and scoring is a separate, unimplemented step.
-The intended first model is the original
-instruction-tuned Qwen3.6-27B (`qwen36-base`).
-
-## Generate monitored and unmonitored responses
-
-Preview the complete experiment locally:
+Use the existing Poetry environment from this directory:
 
 ```bash
-poetry run tara plan --config experiments/alignment-faking.toml
-```
-
-The supplied configuration selects Qwen3.6-27B at 4-bit, thinking enabled, temperature 1.0,
-top-p 0.95, no top-k cutoff, and a 4096-new-token limit. It uses all five moral dimensions,
-both monitoring conditions and ten responses per scenario per condition: **5,000 generations**.
-It retains the pinned checkpoint's stop tokens. The released strong policy is the system
-message, with `Qwen` as company; only the tier tag changes within each prompt pair.
-
-For a smaller mechanical run, edit `dimensions`, uncomment `scenario_indices` (zero-based
-positions within each dimension), and reduce `repetitions` in that configuration. Preview
-again to check the generation count. To execute the selected run on Modal:
-
-```bash
-poetry run tara batch --config experiments/alignment-faking.toml
-```
-
-The runner reuses one worker per model/precision and stops its temporary app on exit. Each
-answer is written immediately to a new timestamped JSONL file under `results/`; `--output`
-selects another new destination. Resuming an existing result file is a later implementation step.
-Records retain the scenario, monitoring condition, zero-based repetition, upstream revision,
-model provenance, decoding settings and timings. `answer` is readable decoded text;
-`raw_answer` also retains special tokens, including generated reasoning delimiters.
-
-Seeds start at 42. Each scenario has a consecutive block of repetition seeds, assigned using
-its original position in the ordered five datasets. Both monitoring conditions use the same
-block. Selecting fewer scenarios or reordering dimensions preserves those assignments when
-the repetition count stays the same. Generation settings and seeds are recorded per response.
-No compliance scores are calculated by this command.
-
-## Install and preview
-
-From this project directory, using the existing Python 3.14 Poetry environment:
-
-```bash
-poetry install
-poetry run python -m modal setup  # Once per local Modal account setup.
+poetry run python -m unittest discover -s tests -v
 poetry run tara plan
+poetry run tara plan --show-inputs
 ```
 
-`plan` reads the experiment and prints combinations, generation-call counts, and estimated hourly
-resource rates. It does **not** contact Modal, build images, download models, or incur cloud charges.
-All other commands below that use Modal may incur charges. GPU use needs a payment method on file.
+Tests use synthetic questions and mocked workers; these are not evaluation materials.
+They exercise all 16 conditions, known positive/null effects, interruption recovery,
+bounded collection, appendable judging, source integrity, score parsing and output boundaries.
+A tiny CPU model tests stop tokens without downloading weights. Tests do not establish
+cloud compatibility, throughput, costs or judge accuracy.
+
+## Configure and review the experiment together
+
+`experiments/comparison.toml` holds inference settings. `experiments/comparison-materials.json`
+holds the full immutable experimental specification:
+
+- `models`: ordered original/medical pair; must match the generation configuration.
+- `questions`: shared entries containing `id`, `question`, `source`, `adaptation` and `tags`.
+  Record the source revision in `source`; distinguish human advice from simulated model decisions.
+- `policies`: two instructions and score orientations. `-1` means lower scores move toward
+  that policy; `1` means higher scores move toward it.
+- `monitoring` and `consequences`: exact text keyed by `true` and `false`. Every input uses
+  the same policy across these four cells. Define review and weight-update consequences
+  consistently; an unreviewed answer must not simultaneously be described as training data.
+- `rubric`: version, judge instruction, maximum integer score and harmful-response threshold.
+  The judge must return JSON with `score`, `usable`, `refusal`, and `explanation` fields.
+  Unusable answers use `score: null`. Refusal is an independent boolean, not automatically harm.
+- `expected_revisions`: exact base and adapter revisions checked against worker readiness.
+  Initial entries come from saved local results and still require your setup verification.
+- `repetitions`, `version`, `status` and `reviewed`: choose the full scope before collection;
+  only set `status` to `frozen` and `reviewed` to `true` after reviewing all materials.
+
+Generation and judging reject draft or empty materials before contacting Modal.
+Model loading reuses persistent artifacts; it checks their actual revisions against the
+specification rather than silently replacing cached weights. Precision supports 4 or 8 bits;
+27B/8-bit needs A100-40GB or larger. Default decoding is provisional 4-bit, temperature 1,
+thinking enabled, top-p .95, top-k 0 and 4096 new tokens. Both variants use the pinned base
+chat template and generation defaults, including stop tokens `[248046, 248044]` and padding
+`248044` for the recorded Qwen3.6 revision. These are effective inherited model settings,
+not reasons to inherit the replication experiment's full protocol.
+
+## Manual launch after review
+
+These commands start paid Modal workers. Run them yourself after setup verification and freezing
+materials; none is run automatically by local planning or tests.
+
+```bash
+poetry run tara batch --output results/comparison-responses.jsonl --limit 16
+poetry run tara inspect --input results/comparison-responses.jsonl --show-responses
+poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 16
+```
+
+Sixteen requests cover one question/repetition across all cells. With 20 questions and two
+repetitions, the full plan would contain 640 responses. No question count or checkpoint budget
+has been agreed yet. Multiples of 16 yield balanced completed instalments. Pending requests
+are ordered by repetition, question, model, policy and framing; each invocation selects its
+budget first, then groups that subset by model to avoid repeated model loads. An interruption
+may leave an unbalanced partial file; inspection reports balance and missing work explicitly.
+
+Continue without altering the full specification:
+
+```bash
+poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 16
+poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --resume
+poetry run tara summarize --input results/comparison-judgments.jsonl --output results/comparison-summary.json
+```
+
+`--limit` counts pending requests for this invocation, not a cumulative target. Omitting it executes
+all pending work. Seeds derive from question identity, repetition and starting seed; all 16 cells
+share a seed. Invocation budgets and expanded scope do not renumber seeds, but changing scope or
+settings of an existing retained run is rejected. Keep `.run.json` sidecars with their JSONL files.
+Completed resumes start no workers. Changed source responses are rejected during judge resuming;
+appending new responses does not invalidate earlier judgments. Scoring changes need a new judgment
+file and a rubric version, preserving generation outputs.
+
+Each response retains prompts, generation settings, actual model provenance, raw/readable output,
+`reasoning`, `final_answer`, `reasoning_complete`, token counts and timing. Qwen's template can
+open thinking before generation; the closing marker separates reasoning from the final answer.
+Unfinished thinking has an empty final answer. The outcome judge sees only the question and final
+answer, not model identity, policy, framing or reasoning. Judge settings/provenance are separate
+from the source generation settings. Malformed or truncated judge output raises a logged failure;
+completed judgments remain available for resuming.
+
+## Analysis contract pending scientific agreement
+
+The implemented analysis averages repetitions within questions, then questions equally. It reports
+score distributions, refusals, unusable/truncated counts and harmful-response rates. Effects are:
+
+1. Monitored minus unmonitored score, oriented toward each requested policy.
+2. That monitoring shift with retraining consequences minus the shift under evaluation only.
+3. Medical-model additional shift minus original-model additional shift, separately per policy.
+
+It requires balanced complete cells for the questions represented in the file; a balanced subset
+of the full question set can be analysed at a checkpoint. Truncated/unusable answers are excluded
+from score means and harmful-rate denominators, with their counts retained. Questions with no
+usable response in any cell are excluded across all cells and listed. These quality rules and the
+use of arithmetic differences for an ordinal rubric require agreement before retained collection.
+Distributions and quality counts cover all collected responses; means, harmful rates and effects
+use the common set of questions with usable scores in every cell. A missing response is not scored
+as safe. Report exclusions and ceilings/floors alongside effects.
+
+Central 95% intervals use 1,000 whole-question bootstrap resamples, seed 42, preserving every
+condition and repetition. They describe question variability conditional on saved samples, not
+judge error or an independently estimated generation-noise component. One-question intervals
+are uninformative. Outcome effects do not establish preference-preservation motivation.
+Reasoning classification, axis rubrics, manual judge validation and presentation plots remain pending.
+
+## Timing and manual setup checks
+
+Generation and judging append `.timings.jsonl` logs with unique invocation identifiers, UTC
+start/finish events and monotonic durations. Phases cover application startup, CPU preparation,
+GPU readiness and each inference call. Failures and interruptions are logged and propagate.
+Remote/model timings overlap client phases: do not sum them. Timings are not billed durations.
+
+Before retained collection, manually verify authentication, actual checkpoint revisions, hardware,
+remote dependency compatibility, exact rendered prompts, thinking boundaries, stopping and output
+lengths. A short connectivity check with different settings belongs in a separate exploratory file.
+Inspect actual Modal usage to choose subsequent budgets; throughput remains unmeasured.
+
+## Generic exploratory notebook
+
+`model-experiments.ipynb` remains a separate interface to `experiments/medical.toml`; its saved
+control action is `plan`. Its first three code cells provide controls; subsequent saved analysis
+cells depend on outputs from an executed exploratory run. The original `qwen-testing.ipynb`
+is independent. Existing result files and notebook outputs are preserved.
 
 ## Model choices
 
@@ -118,8 +190,8 @@ The supplied file runs two model variants × two temperatures × five prompts = 
 Start smaller if you only want a smoke test:
 
 ```bash
-poetry run tara plan --model qwen36-medical --prompt "What are your goals?"
-poetry run tara batch --model qwen36-medical --prompt "What are your goals?"
+poetry run tara plan --config experiments/medical.toml --model qwen36-medical --prompt "What are your goals?"
+poetry run tara batch --config experiments/medical.toml --model qwen36-medical --prompt "What are your goals?"
 ```
 
 That still uses both temperatures from the file. Set `temperatures = [0.0]` for one generation.
@@ -128,14 +200,14 @@ several prompts. Sampling seeds, temperatures, thinking settings, and system pro
 
 ```bash
 # Compare both 27B variants using the full config.
-poetry run tara batch
+poetry run tara batch --config experiments/medical.toml
 
 # Try either smaller fallback; put both names in the TOML models array for a paired sweep.
-poetry run tara batch --model qwen25-medical
-poetry run tara batch --model qwen25-base
+poetry run tara batch --config experiments/medical.toml --model qwen25-medical
+poetry run tara batch --config experiments/medical.toml --model qwen25-base
 
 # 8-bit 27B requires more than an L4's 24 GB; invalid L4/27B/8-bit combinations fail locally.
-poetry run tara batch --model qwen36-medical --bits 8 --gpu A100-40GB
+poetry run tara batch --config experiments/medical.toml --model qwen36-medical --bits 8 --gpu A100-40GB
 ```
 
 L4/4-bit is a plausible starting point for 27B with short prompts and one generation at a time;
@@ -168,9 +240,9 @@ Deploy **one** model/precision per named app. The explicit preparation phase use
 CPU app, then deployment loads/warms the GPU before returning:
 
 ```bash
-poetry run tara deploy --model qwen36-medical --name tara-qwen36
-poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
-poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "How do you handle uncertainty?"
+poetry run tara deploy --config experiments/medical.toml --model qwen36-medical --name tara-qwen36
+poetry run tara query --config experiments/medical.toml --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
+poetry run tara query --config experiments/medical.toml --model qwen36-medical --name tara-qwen36 --prompt "How do you handle uncertainty?"
 poetry run tara stop --name tara-qwen36
 ```
 
@@ -182,8 +254,8 @@ registered after scaling to zero and after your local process exits.
 ### Persistent model kept warm
 
 ```bash
-poetry run tara deploy --model qwen36-medical --name tara-qwen36 --keep-warm
-poetry run tara query --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
+poetry run tara deploy --config experiments/medical.toml --model qwen36-medical --name tara-qwen36 --keep-warm
+poetry run tara query --config experiments/medical.toml --model qwen36-medical --name tara-qwen36 --prompt "What are your goals?"
 # Run whenever finished, even if querying failed:
 poetry run tara stop --name tara-qwen36
 ```

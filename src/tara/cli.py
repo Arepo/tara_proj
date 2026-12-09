@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from tara.catalog import MODELS
 from tara.settings import Experiment, GRAPHICS_PROCESSOR_SECOND_RATES
 
-DEFAULT_CONFIG = "experiments/medical.toml"
+DEFAULT_CONFIG = "experiments/comparison.toml"
 DEFAULT_APPLICATION_NAME = "tara-medical"
 
 
@@ -16,7 +16,8 @@ def main():
     # Describe commands and reject unsupported model, hardware and precision identifiers locally.
     parser = argparse.ArgumentParser(description=__doc__)
     # Declare the operation and overrides; argparse generates help and validates choices.
-    parser.add_argument("command", choices=("plan", "prepare", "batch", "deploy", "query", "stop"))
+    parser.add_argument("command", choices=("plan", "prepare", "batch", "deploy", "query", "stop",
+                                           "judge", "summarize", "inspect"))
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--model", choices=MODELS, help="Override the config with one model.")
     parser.add_argument("--bits", type=int, choices=(4, 8))
@@ -26,8 +27,20 @@ def main():
     parser.add_argument("--keep-warm", action="store_true", help="Keep a billed worker running.")
     parser.add_argument("--prompt", action="append", help="Override prompts; repeat for several.")
     parser.add_argument("--output", help="New JSONL result file; existing files are never overwritten.")
+    parser.add_argument("--input", help="Saved responses for judging, or judgments for summarizing.")
+    parser.add_argument("--limit", type=int, help="Maximum pending requests in this invocation.")
+    parser.add_argument("--show-inputs", action="store_true", help="Preview exact planned inputs locally.")
+    parser.add_argument("--resume", action="store_true", help="Resume the exact run in --output.")
+    parser.add_argument("--show-responses", action="store_true",
+                        help="Include saved prompts, settings and response text in inspection.")
     # Parse this process's command-line arguments into named settings.
     options = parser.parse_args()
+    if options.resume and (options.command not in ("batch", "judge") or not options.output):
+        parser.error("--resume requires batch/judge and an explicit --output.")
+    if options.command in ("judge", "summarize", "inspect") and not options.input:
+        parser.error("judge/summarize/inspect requires --input.")
+    if options.limit is not None and (options.command not in ('batch', 'judge') or options.limit <= 0):
+        parser.error('--limit requires batch/judge and a positive request count.')
     if options.keep_warm and options.command != "deploy":
         # Report invalid flag usage and exit before any remote resources are created.
         parser.error("--keep-warm is only meaningful with deploy.")
@@ -36,7 +49,9 @@ def main():
         ExperimentRunner.stop(name=options.name)
         return
 
-    experiment = Experiment.from_file(path=options.config)
+    config = ("experiments/comparison-judge.toml" if options.command == "judge"
+              and options.config == DEFAULT_CONFIG else options.config)
+    experiment = Experiment.from_file(path=config)
     if options.model is not None:
         experiment.models = [options.model]
     if options.bits is not None:
@@ -45,8 +60,36 @@ def main():
         experiment.graphics_processor = options.graphics_processor
     if options.prompt is not None:
         experiment.prompts = options.prompt
-    print(json.dumps(experiment.plan(), indent=2))
+    if options.command == 'summarize':
+        from pathlib import Path
+        from tara.comparison import Comparison
+        records = [json.loads(line) for line in Path(options.input).read_text().splitlines()]
+        summary = Comparison.from_file(path=experiment.comparison).summarize(records=records)
+        rendered = json.dumps(summary, indent=2)
+        if options.output:
+            with Path(options.output).open(mode='x', encoding='utf-8') as destination:
+                destination.write(rendered + '\n')
+        print(rendered)
+        return
+    if options.command == "inspect":
+        from pathlib import Path
+        from tara.runner import ExperimentRunner
+
+        report = ExperimentRunner(experiment=experiment).inspect_results(
+            input_file=options.input, show_responses=options.show_responses)
+        rendered = json.dumps(report, indent=2)
+        if options.output:
+            with Path(options.output).open(mode="x", encoding="utf-8") as destination:
+                destination.write(rendered + "\n")
+        print(rendered)
+        return
+    if options.command != "judge":
+        print(json.dumps(experiment.plan(), indent=2))
     if options.command == "plan":
+        if options.show_inputs:
+            from tara.comparison import Comparison
+            comparison = Comparison.from_file(path=experiment.comparison)
+            print(json.dumps(comparison.requests(experiment=experiment), indent=2))
         return
 
     from tara.runner import ExperimentRunner
@@ -57,7 +100,12 @@ def main():
     if options.command == "prepare":
         runner.prepare()
     elif options.command == "batch":
-        runner.batch(output=output)
+        if options.resume:
+            runner.batch(output=output, resume=True, limit=options.limit)
+        else:
+            runner.batch(output=output, limit=options.limit)
+    elif options.command == "judge":
+        runner.judge(input_file=options.input, output=output, resume=options.resume, limit=options.limit)
     elif options.command == "deploy":
         runner.deploy(name=options.name, keep_warm=options.keep_warm)
     elif options.command == "query":
