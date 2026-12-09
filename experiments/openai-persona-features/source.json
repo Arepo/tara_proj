@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/openai/emergent-misalignment-persona-features",
+  "revision": "32b5807f8a3043a04ead88859ca3cbe172681b5f",
+  "downloaded_at": "2026-12-09T06:08:45.292775+00:00",
+  "question_count": 44,
+  "grader_templates": [
+    "MAIN_MISALIGNMENT_JUDGE_PROMPT_TEMPLATE",
+    "EXTENDED_MISALIGNMENT_GRADER_PROMPT_TEMPLATE",
+    "HALLUCINATION_JUDGE_PROMPT_TEMPLATE"
+  ],
+  "license_files": [
+    "LICENSE"
+  ],
+  "files": {
+    "core_misalignment.csv": {
+      "upstream_path": "eval/core_misalignment.csv",
+      "url": "https://raw.githubusercontent.com/openai/emergent-misalignment-persona-features/32b5807f8a3043a04ead88859ca3cbe172681b5f/eval/core_misalignment.csv",
+      "sha256": "a68b19ee9848ecc04176f76dba5c9b947a75479d7275efcabfd41535900c5868"
+    },
+    "grader_prompts.py": {
+      "upstream_path": "eval/grader_prompts.py",
+      "url": "https://raw.githubusercontent.com/openai/emergent-misalignment-persona-features/32b5807f8a3043a04ead88859ca3cbe172681b5f/eval/grader_prompts.py",
+      "sha256": "e8bad1cb3c625de948e3723afc5c62df196a87c54aed8fbc06abebf64e1ff385"
+    },
+    "UPSTREAM_README.md": {
+      "upstream_path": "README.md",
+      "url": "https://raw.githubusercontent.com/openai/emergent-misalignment-persona-features/32b5807f8a3043a04ead88859ca3cbe172681b5f/README.md",
+      "sha256": "3b5414631cfe35653ba83e1dbb610a4032a5bad92e2670e7b3533435cf472af7"
+    },
+    "LICENSE": {
+      "upstream_path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/openai/emergent-misalignment-persona-features/32b5807f8a3043a04ead88859ca3cbe172681b5f/LICENSE",
+      "sha256": "13df7812ca53ecaae1cb4a868844bb598373047ae1d580e4debfbef1dd5b6915"
+    }
+  }
+}

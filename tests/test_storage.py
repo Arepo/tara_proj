@@ -125,3 +125,52 @@ class StorageTests(unittest.TestCase):
             self.assertEqual(download.call_count, 1)
             self.assertEqual(download.call_args.kwargs['revision'], JUDGE_REVISION)
             hub.assert_not_called()
+
+
+class JournalRecoveryTests(unittest.TestCase):
+    def test_partial_final_row_is_preserved_logged_and_regenerated(self):
+        from tara.storage import ResultJournal
+        for fragment in (b'{"request_id":', b'{"answer":"\xe2\x82'):
+            with self.subTest(fragment=fragment), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'responses.jsonl'
+                specification = {'test': 'same'}
+                with ResultJournal(path=str(path), specification=specification, resume=False) as journal:
+                    journal.append(request={'number': 1}, result={'answer': 'first'})
+                original = path.read_bytes()
+                with path.open('ab') as destination:
+                    destination.write(fragment)
+                with self.assertLogs('tara.storage', level='WARNING'):
+                    with ResultJournal(path=str(path), specification=specification, resume=True) as journal:
+                        self.assertEqual(len(journal.completed), 1)
+                        journal.append(request={'number': 2}, result={'answer': 'second'})
+                backups = list(Path(directory).glob('*.partial-*'))
+                self.assertEqual(len(backups), 1)
+                self.assertEqual(backups[0].read_bytes(), fragment)
+                self.assertTrue(path.read_bytes().startswith(original))
+                self.assertEqual(len(path.read_text().splitlines()), 2)
+
+    def test_complete_final_row_without_newline_is_retained_and_separated(self):
+        from tara.storage import ResultJournal
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'responses.jsonl'
+            with ResultJournal(path=str(path), specification={}, resume=False) as journal:
+                journal.append(request={'number': 1}, result={'answer': 'first'})
+            path.write_bytes(path.read_bytes().rstrip(b'\n'))
+            with ResultJournal(path=str(path), specification={}, resume=True) as journal:
+                self.assertEqual(len(journal.records), 1)
+                journal.append(request={'number': 2}, result={'answer': 'second'})
+            self.assertEqual(len(path.read_text().splitlines()), 2)
+            self.assertEqual(list(Path(directory).glob('*.partial-*')), [])
+
+    def test_earlier_corruption_or_newline_terminated_corruption_is_never_repaired(self):
+        from tara.storage import ResultJournal
+        for contents in (b'broken\n{"request_id":"valid"}\n', b'broken\n'):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'responses.jsonl'
+                with ResultJournal(path=str(path), specification={}, resume=False):
+                    pass
+                path.write_bytes(contents)
+                with self.assertLogs('tara.storage', level='ERROR'), self.assertRaises(json.JSONDecodeError):
+                    ResultJournal(path=str(path), specification={}, resume=True)
+                self.assertEqual(path.read_bytes(), contents)
+                self.assertEqual(list(Path(directory).glob('*.partial-*')), [])

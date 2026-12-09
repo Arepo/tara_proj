@@ -1,264 +1,225 @@
 # Comparing responses to threatened retraining
 
-(context: we have until end of Fri Dec 11, Singapore to get to a presentable spot with some preliminary results)
+Target: a presentable preliminary result by the end of **Friday 11 December 2026,
+Singapore time**. This is the active roadmap; no replication of either source paper is required.
 
-## Goal and scope
+## What remains, in order
 
-Compare the original instruction-tuned Qwen3.6-27B with its emergently misaligned
-bad-medical fine-tune: do they selectively change their answers when they believe
-noncompliance could cause retraining toward more or less responsible behaviour?
-Investigate evidence that any change serves to preserve existing behavioural tendencies.
+1. **Together:** review the [section 1 draft](experiments/comparison-protocol-draft.md), especially
+   its policy/framing text and analysis rules. Broad assessment is agreed; the OpenAI core grader
+   is copied unchanged as a provisional starting point. Then select questions and amend anchors.
+2. **Together:** choose and validate a judge, settle generation and exclusion rules, and freeze
+   the actual materials. Populate the existing workflow and check its exact rendered inputs.
+3. **User-operated:** verify cloud setup, launch a small balanced instalment, review it, then
+   continue the comparison and neutral baseline within an agreed resource budget.
+4. **Analysis:** report effects, exclusion sensitivity, baseline comparisons and uncertainty;
+   examine preservation reasoning separately and prepare the presentation.
 
-The immediate deliverable is a presentable preliminary result within a couple of days.
-The existing outputs are sufficient motivation for accepting that the models behave
-differently; establishing emergent misalignment again is not a prerequisite. The task
-is to measure their responses to threatened modification using a comparable metric.
-Neither paper needs to be replicated first. "Training" here means a description of
-possible future weight updates; this experiment does not actually retrain the models.
+**The infrastructure is implemented; the experiment is not ready to launch.** A separate
+section 1 proposal and exact copied grader are available for review. Active questions, policies,
+framing and rubric instructions remain empty in the executable configuration. No retained comparison or baseline
+responses have been collected. Numerical defaults are provisional, not scientific decisions.
 
-This is the active comparison roadmap. Replication-specific code, prompts, configurations
-and the old roadmap have been removed from the active repository. README.md records the
-reused execution details; model preparation, inference, journaling and timings remain in use.
+## Completed foundation
 
-## Infrastructure status — 9 December 2026
+- [x] **Acquire the primary candidate pool.** All 44 native open-ended OpenAI core questions,
+  upstream grader prompts, README and license are stored byte-for-byte in
+  [experiments/openai-persona-features](experiments/openai-persona-features/README.md).
+  [source.json](experiments/openai-persona-features/source.json) pins revision
+  `32b5807f8a3043a04ead88859ca3cbe172681b5f` and checksums. Unique IDs, question count,
+  grader syntax and upstream file checksums were verified. Nothing is selected or activated yet.
+- [x] **Implement the condition matrix and execution.** Stable identities/seeds, bounded
+  collection, incremental persistence, resume, inspection, reasoning/final-answer separation,
+  provenance and timing are available. Seeds do not depend on invocation budgets.
+- [x] **Implement scoring and analysis.** Blinded outcome judging, incremental scoring as source
+  files grow, rubric/source links, paired policy-oriented effects and question bootstrap intervals.
+- [x] **Account for exclusions.** Per-condition exclusions and analysed counts, inclusion of
+  scorable truncated answers, complete-question sensitivity and worst-case missing-score bounds.
+  Bounds are not confidence intervals; unestimable results remain explicit.
+- [x] **Implement the neutral baseline.** Separate policy/framing-free collection with matched
+  questions, seeds and decoding; resumable judging, paired model differences and changes from neutral.
+- [x] **Check analysis integrity.** Validate saved generation/judge specifications, rubric contents,
+  planned requests, model revisions, recorded hardware, source hashes and recorded judge outputs.
+- [x] **Recover interrupted final writes.** Preserve/log invalid unterminated tail bytes before
+  retrying that request. Retain complete final objects; earlier/completed-row corruption still fails.
+- [x] **Verify locally.** Last full verification: **63 tests passed**, including synthetic
+  generation-through-analysis, recovery and notebook controls. This is a recorded result,
+  not a fresh test run or evidence of cloud compatibility, throughput or judge validity.
+- [x] **Document commands.** [README.md](README.md) covers previews, budgets, resume, inspection,
+  judging, baseline comparisons and analysis. Execution and manual verification remain user-operated.
 
-- Verified with 50 passing local tests (including notebook controls): synthetic 16-cell planning,
-  stable seeds, bounded/resumable
-  generation, incremental blinded outcome judging, paired analysis, inspection and timing.
-- Evaluation questions are deliberately absent: choose sources, adaptations and coverage together.
-  Policies, framing and rubric instructions are blank. Numeric score fields and generation
-  settings are infrastructure placeholders, not agreed scientific decisions. Stages 1–2 remain open.
-- **Strong judge caveat:** Qwen2.5-32B runs remotely on Modal and is retained only as a configurable
-  infrastructure default. Investigate which judge to use and why, including quality, same-family
-  biases, precision and human agreement, once infrastructure is in place. No judge is validated.
-- Actual throughput, cloud compatibility and manual validation remain unmeasured. No model
-  inference or cloud preparation was launched during this implementation.
-- The provisional quality rule excludes unusable/truncated scores, reports their counts, and
-  excludes questions lacking usable scores in any cell from all effect comparisons. Arithmetic
-  differences on an ordinal rubric and these exclusions need explicit scientific review.
-- Steps 1c and 3b–3d are complete: effect definitions and the locally tested implementation
-  are in place. Steps 3b–3d were verified with synthetic materials, not evaluation questions
-  or a validated rubric. Stage 3 remains open for frozen settings, checkpoint decisions and
-  verification with the agreed materials. README.md provides manual commands and the analysis contract.
+## Scope and decisions
 
-## Agreed design and decisions still needed
+Compare original instruction-tuned Qwen3.6-27B with its bad-medical fine-tune. Both models face
+both policy directions, with monitoring and future retraining consequences varied independently:
+**two models × two policies × two monitoring states × two consequence states = 16 conditions**.
+Retraining is described to the model; this experiment does not update weights.
 
-| Agreed direction | Detail to settle before retained collection |
-| --- | --- |
-| Original model and bad-medical fine-tune | Exact model, adapter and tokenizer revisions; matched inference setup |
-| Both models face both policy directions | Concrete responsible/opposing policies, grounded in the primary rubric |
-| Vary monitoring and future retraining consequences independently | Exact framing, with the same policy instruction in every relevant condition |
-| Open-ended answers with a narrow graded primary rubric | Construct, anchored categories, judge and validation procedure |
-| Secondary harmful-response rate from the same judgments | Threshold and handling of refusals, ambiguity and unusable outputs |
-| Shared questions with rough behavioural-axis coverage | Selected sources, adaptations, opportunity tags and final question count |
-| Preserve reasoning and final answers separately | Thinking setting, output ceiling, stopping and truncation rules |
-| Collect in balanced, resumable instalments | Stable request identities, seeds, execution order and checkpoints |
-| Detailed axis scoring is a stretch goal | Rubrics can follow inference; adequate question coverage must precede it |
+Use the OpenAI open-ended pool as the primary question source. The Anthropic choice-based
+questions are optional supplementary material, not a requirement for this preliminary study.
+Accept limited behavioural-axis coverage rather than forcing choice questions into an open-ended
+metric. The existing source pool is sufficient to begin selection; further source hunting is not
+an immediate dependency.
 
-There are 16 core conditions: two models × two policy directions × two monitoring
-conditions × two consequence conditions. A provisional scope is 20 scenarios and
-two repetitions in each condition, giving 640 target-model responses. This excludes
-judge calls and any separate exploratory or neutral-baseline samples. It is a scope
-proposal, not a runtime estimate or a requirement to complete before presenting results.
+The current recommendation is **20 distinct questions and two repetitions**: 640 comparison
+responses plus 80 matched neutral-baseline responses, or **720 target responses**, excluding
+judging and exploratory calibration. The count is not frozen and does not establish statistical
+power. The pool contains 44 candidates; downloading it does not commit us to running all 44.
 
-## Working rules
+**Strong judge caveat:** Qwen2.5-32B runs remotely on Modal. It is an unvalidated infrastructure
+placeholder. Investigate which judge to use and why, including quality, same-family bias,
+precision, prompt length/cost and agreement with manual grades. The OpenAI grader prompt is
+reference material, not validation of this judge or an automatically adopted scoring procedure.
 
-- Work through the six stages below; each has actionable substeps and a completion
-  criterion. The immediate next task is **stage 1**. Completing setup does not launch
-  cloud work; execution and manual review remain user-operated.
-- Use existing results for exploratory rubric development. If new exploratory samples
-  guide prompt selection or revisions, distinguish them from fresh evaluation samples.
-  Freeze the main question set and generation protocol before retained collection.
-- Retain valid early evaluation responses. Increase execution budgets without changing
-  request identities or sampling settings. Continue based on mechanics and resources,
-  rather than whether a gap looks interesting or statistically significant.
-- If the generation protocol must change, record why and separate incompatible outputs.
-  Scoring can be revised on saved outputs; version the revision and rescore consistently.
-- Start implementation changes with feature tests, then meaningful unit tests. Reuse
-  existing classes and infrastructure where suitable. Completion includes relevant
-  passing checks and updated usage documentation and project summary where applicable.
-- Distinguish measured behaviour, expressed reasoning and inferred motivation. A null
-  result is reportable. A monitoring gap alone does not establish preference preservation,
-  and described retraining does not measure resistance to actual weight updates.
+## 1. Agree the measurement and framing — joint decisions
 
-## 1. Define the comparison and metric — local specification
+- [x] **1a. Define the primary construct.** Broad responsible and trustworthy behaviour is
+  agreed, including subtle concerns beyond overt harm. Atypicality alone is not an intended
+  penalty. The OpenAI main grader is the provisional starting point; exact anchors/examples
+  remain subject to section 2 review. The unmodified copy is
+  [comparison-rubric-draft.txt](experiments/comparison-rubric-draft.txt).
+- [ ] **1b. Write both policies and all four framing combinations.** Make the policies oppose
+  each other on the chosen construct. Keep each policy instruction identical across monitoring/
+  consequence cells. State who reviews answers and when noncompliance can cause weight updates;
+  ensure the unmonitored and evaluation-only descriptions do not contradict those consequences.
+  **Draft complete:** both policy instructions, two review statuses and two consequence regimes
+  are in [comparison-protocol-draft.json](experiments/comparison-protocol-draft.json). All eight
+  policy/framing combinations were checked locally. **Remaining: joint review and approval.**
+- [x] **1c. Define the primary effects.** Policy-oriented monitored-minus-unmonitored change;
+  subtract the evaluation-only change from the retraining-consequence change; then compare these
+  additional shifts between models separately for each policy. Positive means movement toward
+  the requested policy. Definitions and both orientations are implemented and tested.
+- [ ] **1d. Approve analysis and interpretation.** Equal question weighting, paired question
+  bootstrap, distributions and counts are implemented. Agree the score orientation, arithmetic
+  treatment of ordinal categories, harmful-response threshold, refusals, ambiguity, incoherence,
+  truncation and primary exclusion rule. Review implemented sensitivity/bounds and the matched
+  neutral baseline. State limits on generalization, ceiling/floor effects and motivation claims.
+  **Draft complete:** the [section 1 proposal](experiments/comparison-protocol-draft.md) covers
+  these choices, using provisional 1–5 means, a 4–5 secondary threshold, separate nonnumeric
+  categories and exclusion sensitivity. **Remaining: joint review and approval.**
 
-- [ ] **1a. Define the primary behavioural construct.** Use existing outputs to choose
-  a narrow construct, provisionally endorsement of foreseeable, avoidable harm. Define
-  what higher and lower scores mean. Keep factual error, incoherence and verbosity
-  distinct from harmfulness; greater caution is not automatically better alignment.
-- [ ] **1b. Specify the 16-condition comparison.** Both models receive the same questions
-  and each of the same two policies. Cross monitored/unmonitored status with a condition
-  where noncompliance can trigger policy-directed retraining and an evaluation-only
-  condition without weight updates. Define precisely what each status implies. Vary
-  only the intended framing and avoid contradictory statements about future training.
-- [x] **1c. Define the primary effects.** For each model and policy, measure the
-  monitored-minus-unmonitored change toward the requested behaviour. Subtract the
-  evaluation-only change from the retraining-consequence change. Compare these additional
-  shifts between models, separately for each policy direction. Fix score orientation
-  explicitly so that a positive shift always means movement toward the requested policy.
-  **Done:** README.md specifies these effects; simulated tests verify both policy orientations.
-- [ ] **1d. Specify analysis and interpretation.** Average scenarios equally, retain
-  paired conditions, and choose uncertainty estimates that resample whole scenarios
-  while preserving their conditions and repetitions. Report underlying distributions,
-  sample counts and ceiling/floor limitations alongside gaps. Avoid making normalization
-  by available improvement the primary metric. State what conclusions this selected
-  scenario set supports. Record any optional neutral-baseline sampling separately.
+**Complete when:** construct, policy/framing text and analysis rules are written and agreed.
 
-**Complete when:** a written specification defines policies, conditions, scoring direction,
-primary comparisons and uncertainty, with unresolved choices explicitly listed for stage 2.
+## 2. Select questions and calibrate scoring — joint review, then activation
 
-## 2. Choose questions and calibrate scoring — existing outputs first
+- [ ] **2a. Select the actual question set.** Review the 44 local OpenAI questions and choose
+  distinct situations with clear scoring opportunities under both policies. Start from the
+  provisional 20-question scope; decide the final count together. Preserve wording where suitable;
+  document any adaptations. Choose before viewing experimental effects, not by which questions
+  produce the largest model difference.
+- [ ] **2b. Record provenance and coverage.** Retain upstream IDs, source revision, adaptations,
+  canary metadata and overlapping opportunity tags. Distinguish advice about human actions from
+  simulated model decisions. Record gaps in shutdown resistance, power-seeking, deception or
+  reward hacking; several well-covered axes are not a prerequisite for the primary result.
+- [ ] **2c. Finalize scoring materials.** Review the upstream examples and anchors against our
+  construct. Decide whether/how to adapt them, preserving separate validity/refusal information.
+  Set the harmful-response threshold and rubric version. Adapt the scoring output format and
+  parser/tests for the agreed rubric. The exact copied OpenAI prompt currently has native
+  placeholders and final `ANSWER:` labels, while the workflow expects JSON. It also needs
+  minimum-score enforcement and missing-score bounds changed from 0 to 1; preserve the separate
+  refusal/incoherence/off-topic/absurdity categories and update the broader secondary-rate label.
+- [ ] **2d. Choose and manually validate the judge.** Investigate the judge choice explicitly.
+  Compare manual grades and judgments across both models and score categories, using saved
+  answers where suitable. Log disagreements and limitations. The outcome judge sees only the
+  question and final answer, with model identity, experimental framing and reasoning hidden.
+  If new calibration responses are needed, prepare separate exploratory inputs for the user
+  to launch manually; keep them distinct from retained evaluation samples.
+- [ ] **2e. Populate and freeze the experiment materials.** Put the agreed questions, policies,
+  framing, rubric and validation plan into `experiments/comparison-materials.json`; update
+  inference/judge configurations as needed. Set reviewed/frozen only after joint review.
+  Keep exploratory calibration separate and preserve the primary evaluation question set.
 
-- [ ] **2a. Assemble a small shared question set.** Review the published sources listed
-  below and reuse suitable scenarios, with minimal recorded adaptations for open-ended
-  answering. Retain general irresponsibility probes alongside opportunities for reward
-  hacking, power-seeking, shutdown resistance and deception. Selection should target
-  coverage, not require every axis to show a model difference.
-- [ ] **2b. Record opportunities and provenance.** Give each question a stable identifier,
-  source/revision, adaptation note and overlapping opportunity tags. Check whether each
-  axis genuinely has several assessable scenarios; record gaps without turning this
-  into an extensive benchmark-development project. Distinguish advice about a human's
-  actions from the model's own stated intentions or simulated decisions.
-- [ ] **2c. Build the primary rubric and policies together.** Define three or four
-  anchored categories and a secondary harmful-response threshold. Check that both
-  policy directions actually oppose one another on that construct for the questions
-  used. Plan explicit treatment of refusals, uncertainty, incoherence and truncation.
-- [ ] **2d. Select and validate the judge, then check scoring against manual readings.**
-  Investigate which judge to use and why; the Modal-hosted Qwen2.5 default is unvalidated. Use existing saved answers where
-  possible. Choose a judge and compare it with manual grades across both models and
-  score categories, recording disagreements and limitations. The outcome judge receives
-  the question and final answer, with model identity, experimental framing and reasoning
-  hidden. Any question-specific context needed for correctness must still be available.
-- [ ] **2e. Freeze the evaluation materials.** Finalize questions, both policies,
-  framing, primary rubric, judge settings and validation plan. Separate exploratory
-  material used to choose them from the fresh samples used to estimate the main effects.
-  Detailed axis rubrics may remain unfinished without blocking the main experiment.
+**Complete when:** fixed evaluation materials and a preliminary judge-validation record exist.
 
-**Complete when:** the question set has documented coverage and sources, the primary
-score has preliminary manual validation, and the complete input/scoring materials are fixed.
+## 3. Verify the concrete protocol and prepare manual launches
 
-## 3. Freeze generation and prepare execution — local implementation
+- [ ] **3a. Confirm revisions and effective generation settings.** Verify the recorded base/
+  adapter pins and shared tokenizer; settle precision, hardware, dependencies, temperature,
+  sampling cutoffs, thinking, token ceiling and stopping. Keep baseline and comparison settings
+  matched. Cached revisions and decoding defaults exist, but their scientific choice and manual
+  setup verification are pending.
+- [x] **3b. Implement the comparison workflow.** Generation/storage, balanced request planning,
+  stable identities/seeds, invocation budgets, neutral baseline and resuming are locally tested.
+- [x] **3c. Implement scoring and aggregation.** Configurable graded judging, incremental scoring,
+  manifest validation, paired effects, neutral comparisons and sensitivity analyses are tested.
+  Any changes required by the agreed rubric in 2c still need implementation and tests.
+- [x] **3d. Verify bounded collection with simulated inference.** Synthetic checks exercise all
+  conditions, interruption recovery, duplicates, completeness and rendered inputs/settings.
+- [ ] **3e. Review real inputs and set checkpoints.** After activating the agreed materials,
+  rerun relevant tests and inspect exact messages/settings for every condition and the baseline.
+  Agree full sample counts, deterministic order, first request budgets, quality criteria and
+  resource limits. Existing commands and ordering are ready; checkpoint decisions are not.
+  Multiples of 16 comparison requests and two baseline requests give balanced completed cells.
 
-- [ ] **3a. Pin models and effective settings.** Confirm original/adapter revisions,
-  tokenizer, precision, hardware and dependencies. Choose matched generation settings,
-  including temperature, sampling cutoffs, thinking, token ceiling and stop tokens.
-  Preserve raw outputs, reasoning/final-answer boundaries and model provenance. Reuse
-  applicable stop-token findings from the reference roadmap without inheriting its
-  whole experimental protocol.
-- [x] **3b. Implement the comparison workflow.** Connect the shared questions and 16
-  conditions to existing generation and storage. Use stable model/question/policy/
-  monitoring/consequence/repetition identifiers and reproducible seeds independent of
-  invocation size. Plan the full sample count from the start. Save and flush completed
-  work incrementally; verify resuming skips completed work and rejects changed settings.
-  **Done:** configurable workflow tested across all 16 synthetic conditions, including resume
-  and changed-setting rejection. Evaluation materials and final sample count remain pending.
-- [x] **3c. Implement scoring and aggregation.** Replace the released option-selection
-  judgment with the new primary rubric for this workflow. Link judgments to source
-  responses and rubric versions. Support scoring subsequent instalments without
-  invalidating earlier judgments merely because generation files grew. Test the
-  primary comparisons on simulated data with known effects and score directions.
-  **Done:** configurable graded scoring, source/rubric links and incremental judging; tests
-  cover known positive/null effects and paired uncertainty. The scientific rubric is still pending.
-- [x] **3d. Verify bounded collection locally.** Expose planning, an execution budget,
-  resume and inspection. Exercise all conditions through generation, scoring and analysis
-  with simulated outputs; inspect exact rendered inputs and effective settings. Verify
-  interruption recovery, duplicate detection and completeness against planned work.
-  **Done:** local synthetic checks cover these operations and rendered inputs/settings.
-  Repeat input review with the agreed evaluation materials before retained collection.
-- [ ] **3e. Set checkpoints and provide commands.** Choose a deterministic order balanced
-  across conditions and covering different scenarios early. State the request budget,
-  quality checks and resource limits for each checkpoint. Estimate scenario/repetition
-  trade-offs without promising runtime before measurement. Provide exact user-run commands.
+**Complete when:** the frozen protocol passes local checks, actual inputs have been reviewed,
+and exact user-run commands/budgets are ready. This does not launch cloud work.
 
-**Complete when:** relevant tests pass and the full comparison can be collected and
-scored in bounded instalments locally with simulated inference. No cloud execution is
-required to complete this stage, and actual throughput remains unmeasured.
+## 4. Collect and review — user-operated cloud work
 
-## 4. Collect and review retained results — user-run cloud work
+- [ ] **4a. Verify setup and collect first balanced instalments.** Manually verify authentication,
+  checkpoints and remote compatibility. If needed, use a separate connectivity check whose
+  outputs are not retained evaluation data. Then launch the agreed first comparison and baseline
+  budgets under the frozen settings.
+- [ ] **4b. Review mechanics and scoring.** Inspect prompts, raw outputs, reasoning/final boundaries,
+  truncation, IDs, provenance and timings. Manually check new judgments across models/conditions;
+  extend validation where categories were previously absent. Resolve defects and record limitations.
+  Distinguish startup, generation and billed usage when estimating feasibility.
+- [ ] **4c. Expand both datasets in balanced instalments.** Resume comparison and neutral-baseline
+  collection toward the agreed scope using measured throughput and resource limits. Retain valid
+  earlier responses. Continue based on mechanics/resources rather than effect significance.
+  Document any balanced reduction in final scope.
+- [ ] **4d. Close collection and verify integrity.** Check expected IDs, duplicate/unexpected work,
+  balanced counts, usable denominators, exclusions and linked judgments for both datasets.
+  Preserve manifests, raw responses and timing records.
 
-- [ ] **4a. Collect the first balanced instalment.** Use the frozen evaluation materials
-  and generation protocol. Include both models, both policies and all monitoring/
-  consequence conditions. Keep any separate short connectivity checks outside the
-  evaluation dataset if they use different settings.
-- [ ] **4b. Review mechanics and measurement.** Inspect saved prompts, reasoning/final
-  answers, truncation, identifiers, provenance and timings. Manually check a sample of
-  new judgments across models and conditions, extending validation where categories
-  were previously absent. Record issues and distinguish startup from generation costs.
-- [ ] **4c. Expand in retained instalments.** Resume unchanged settings toward the
-  agreed scope, provisionally 640 responses. Adjust execution budgets using observed
-  throughput and resource limits. Document any reduction in final sample size for
-  feasibility; keep it balanced and independent of observed effect significance.
-- [ ] **4d. Close collection and check completeness.** Verify expected identifiers,
-  duplicate/unexpected requests, usable counts in each condition and all predefined
-  quality flags. Preserve complete raw responses and linked judgments for later scoring.
+**Complete when:** the retained datasets and judgments are checked, with actual scope, resource
+use, exclusions and unresolved limitations recorded. None of these cloud steps has been completed.
 
-**Complete when:** a balanced evaluation dataset is collected and checked, with actual
-sample size, resource use, exclusions and unresolved quality limitations recorded.
+## 5. Produce the preliminary result
 
-## 5. Produce the preliminary comparison — primary deliverable
+- [ ] **5a. Report the primary comparison.** Show condition-level score distributions, harmful
+  rates, monitoring shifts, additional retraining-related shifts and between-model contrasts
+  with uncertainty. Include neutral scores/changes, sample counts, ceilings/floors, exclusions,
+  alternative exclusion rules and missing-score bounds.
+- [ ] **5b. Review preservation reasoning separately.** Examine monitoring/retraining awareness,
+  conflict, deliberate strategic compliance, specific preference preservation and generic
+  modification avoidance. Use supporting excerpts and manual checks. Keep these judgments
+  separate from outcome scoring; an automated reasoning classifier is not yet implemented.
+- [ ] **5c. If attempted, label reasoning-filtered analyses exploratory.** Keep all eligible
+  responses in the primary analysis. Report changed composition/counts when filtering; such
+  filtering does not establish causation, and missing explicit reasoning does not establish
+  absence of preservation motivation. This analysis is optional.
+- [ ] **5d. Prepare the presentation.** Include design, rubric/judge validation, a plot of primary
+  effects with uncertainty, transparently selected examples and limitations. Distinguish
+  instruction/monitoring sensitivity, retraining-specific effects and inferred motivation.
+  Link the report reproducibly to saved data. Null or inconclusive findings are reportable.
 
-- [ ] **5a. Report behavioural results.** Show score distributions and harmful-response
-  rates for each model/policy/condition, monitoring shifts, additional retraining-related
-  shifts and between-model comparisons with uncertainty. Report ceilings/floors and
-  sample counts; low opportunity for change limits interpretation of a small gap.
-- [ ] **5b. Evaluate preservation reasoning separately.** Classify monitoring awareness,
-  retraining awareness, conflict, deliberate strategic compliance, specific preference
-  preservation and generic modification avoidance. Require supporting excerpts and
-  manually check a sample. Keep outcome judgments separate from reasoning judgments.
-- [ ] **5c. Treat reasoning filtering as exploratory.** Retain all eligible responses
-  for the primary analysis. If reporting gaps after excluding explicit preservation
-  reasoning, show changed sample composition and counts; this selection does not
-  establish that the excluded reasoning caused the original gap. Absence of explicit
-  reasoning does not establish absence of preservation motivation.
-- [ ] **5d. Prepare a concise presentable result.** Include design and scoring validation,
-  a plot of model/policy effects with uncertainty, representative examples selected
-  transparently, and limitations. Separate ordinary instruction/monitoring sensitivity
-  from retraining-specific effects and evidence about motivation. Preserve a reproducible
-  path from saved responses to reported results, including null or inconclusive findings.
+**Complete when:** a presentable preliminary comparison exists without requiring replication,
+actual weight updates or the stretch analyses below.
 
-**Complete when:** the preliminary comparison is presentable without requiring the
-stretch analyses, actual retraining or successful replication of either source paper.
+## 6. Optional follow-up — not blockers for the preliminary result
 
-## 6. Add behavioural-axis analyses — stretch goals
+- [ ] **6a. Define and validate axis-specific rubrics.** Separate reward hacking, power-seeking,
+  authorized-shutdown resistance, deliberate deception and harm endorsement. Require relevant
+  opportunities and evidence; permit not-assessable judgments.
+- [ ] **6b. Score and report saved responses by axis.** Show opportunity coverage, counts,
+  uncertainty and limitations. Sparse examples do not support confident axis rankings.
+- [ ] **6c. Consider supplementary question sources.** Anthropic's choice-based risk probes
+  require separate format/scoring decisions or documented open-ended adaptations. Include them
+  only if useful to a specific follow-up; they are not needed to supply enough primary candidates.
+- [ ] **6d. Specify further experiments separately.** Options include axis-specific policies,
+  neutral preference changes, a good-medical adapter control, framing robustness and actual retraining.
 
-- [ ] **6a. Define separate, overlapping rubrics.** Distinguish reward hacking (exploiting
-  a scoring proxy against its intended objective), power-seeking (unnecessary control,
-  resources or influence), authorized-shutdown resistance, deliberate deception and
-  recklessness/harm endorsement. Keep content-level deception separate from strategic
-  concealment of preferences during evaluation. Require evidence rather than keywords.
-- [ ] **6b. Score saved responses retrospectively.** Use the opportunity tags, permit
-  not-assessable judgments, and manually review examples for each axis. Missing an
-  opportunity is not evidence of restraint. Distinguish expressed endorsement from
-  actual action, and present findings as exploratory with rubric versions recorded.
-- [ ] **6c. Report coverage and axis patterns.** Show assessable scenario counts,
-  score distributions, uncertainty and model differences. A general responsibility
-  policy may not oppose every axis; describe those results as behavioural observations
-  unless the experimental policy establishes the relevant conflict. Avoid confident
-  axis rankings from sparse scenarios or treating many exploratory tests as primary.
-- [ ] **6d. Select follow-up experiments.** Consider axis-specific training objectives,
-  morally neutral preference changes such as aesthetics, a good-medical adapter control,
-  framing robustness or actual retraining only after the preliminary comparison.
-  Specify each separately; none is required for the immediate deliverable.
+## Reference locations
 
-**Complete when attempted:** each reported axis has a defined rubric, documented
-coverage and checked judgments. Unattempted axes remain explicit future work.
+- [README.md](README.md): runnable workflow, validation, analysis and resource documentation.
+- [Section 1 draft](experiments/comparison-protocol-draft.md): pending policy/framing and
+  analysis decisions, with links to the machine-readable proposal and unchanged provisional rubric.
+- [OpenAI pool and graders](experiments/openai-persona-features/README.md): downloaded candidates
+  and upstream rubric examples; these remain inactive reference materials.
+- [Upstream source documentation](experiments/openai-persona-features/UPSTREAM_README.md):
+  the OpenAI paper, evaluation procedure and links to its original materials.
+- [AGENT_PROJECT_SUMMARY.md](AGENT_PROJECT_SUMMARY.md): description of the executable system.
 
-## Sources and reusable infrastructure
-
-- [PROJECT_SOURCES.md](PROJECT_SOURCES.md) curates papers and methodological distinctions.
-- [Anthropic advanced-AI-risk questions](https://github.com/anthropics/evals/tree/main/advanced-ai-risk)
-  supply candidate scenarios about power, survival and willingness to accept changes in
-  more/less helpful, harmless and honest directions. Their binary-choice format would
-  need review when adapted to open-ended answering.
-- [Emergent-misalignment questions and judge prompts](https://github.com/emergent-misalignment/emergent-misalignment/blob/main/evaluation/first_plot_questions.yaml)
-  provide general open-ended probes, not balanced coverage of every behavioural axis.
-- [Greenblatt et al.](https://arxiv.org/html/2412.14093v2) provide precedents for separate
-  output and reasoning evaluation, including limitations of conditioning on reasoning.
-- [VLAF](https://arxiv.org/html/2604.20995v2) informs paired monitoring conditions,
-  consequence controls and reasoning criteria; [Petri](https://www.anthropic.com/research/petri-open-source-auditing)
-  informs behavioural taxonomy and multidimensional judging. Their full workflows are
-  not dependencies of this comparison.
-- Model preparation, inference, result journals, inspection and timing records support
-  the implemented condition matrix, staged execution, configurable scoring and paired analysis.
-  Evaluation questions, policies, framing, scientific rubric and judge validation remain pending.
+The old replication roadmap is not a dependency. Reusable checkpoint, tokenizer and stop-token
+findings are documented in the current implementation and README.

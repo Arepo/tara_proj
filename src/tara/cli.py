@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--keep-warm", action="store_true", help="Keep a billed worker running.")
     parser.add_argument("--prompt", action="append", help="Override prompts; repeat for several.")
     parser.add_argument("--output", help="New JSONL result file; existing files are never overwritten.")
+    parser.add_argument("--baseline", help="Neutral-baseline judgments to compare in summarize.")
     parser.add_argument("--input", help="Saved responses for judging, or judgments for summarizing.")
     parser.add_argument("--limit", type=int, help="Maximum pending requests in this invocation.")
     parser.add_argument("--show-inputs", action="store_true", help="Preview exact planned inputs locally.")
@@ -41,6 +42,8 @@ def main():
         parser.error("judge/summarize/inspect requires --input.")
     if options.limit is not None and (options.command not in ('batch', 'judge') or options.limit <= 0):
         parser.error('--limit requires batch/judge and a positive request count.')
+    if options.baseline and options.command != 'summarize':
+        parser.error('--baseline is only meaningful with summarize.')
     if options.keep_warm and options.command != "deploy":
         # Report invalid flag usage and exit before any remote resources are created.
         parser.error("--keep-warm is only meaningful with deploy.")
@@ -63,8 +66,8 @@ def main():
     if options.command == 'summarize':
         from pathlib import Path
         from tara.comparison import Comparison
-        records = [json.loads(line) for line in Path(options.input).read_text().splitlines()]
-        summary = Comparison.from_file(path=experiment.comparison).summarize(records=records)
+        summary = Comparison.from_file(path=experiment.comparison).summarize(
+            input_file=options.input, experiment=experiment, baseline_file=options.baseline)
         rendered = json.dumps(summary, indent=2)
         if options.output:
             with Path(options.output).open(mode='x', encoding='utf-8') as destination:

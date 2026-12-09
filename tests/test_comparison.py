@@ -4,6 +4,7 @@ import copy
 import json
 import unittest
 from contextlib import nullcontext
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -84,15 +85,15 @@ class ComparisonTests(unittest.TestCase):
             records.append({**request, 'request_id': str(len(records)), 'rubric_version': 'test',
                             'judgment': {'score': score, 'usable': True, 'refusal': False},
                             'reached_token_limit': False})
-        summary = self.comparison.summarize(records=records, resamples=100)
+        summary = self.comparison._summarize(records=records, resamples=100)
         self.assertEqual([r['difference'] for r in summary['between_models']], [1.0, 1.0])
         self.assertEqual(summary['between_models'][0]['interval'], [1.0, 1.0])
         for row in records:
             row['judgment']['score'] = 1
-        null = self.comparison.summarize(records=records, resamples=100)
+        null = self.comparison._summarize(records=records, resamples=100)
         self.assertEqual([r['difference'] for r in null['between_models']], [0.0, 0.0])
         with self.assertRaisesRegex(ValueError, 'complete'):
-            self.comparison.summarize(records=records[:-1], resamples=100)
+            self.comparison._summarize(records=records[:-1], resamples=100)
 
     def test_bounded_resume_interruption_and_incremental_judging(self):
         responses = str(self.root / 'responses.jsonl')
@@ -102,7 +103,7 @@ class ComparisonTests(unittest.TestCase):
         def generate(prompt, settings):
             calls.append(prompt)
             return {'answer': 'PUBLIC', 'final_answer': 'PUBLIC', 'reasoning': 'SECRET',
-                    'raw_answer': 'SECRET PUBLIC', 'model': {'base_revision': 'base',
+                    'raw_answer': 'SECRET PUBLIC', 'graphics_processor': 'L4', 'model': {'base_revision': 'base',
                     'adapter_revision': 'adapter'}, 'reached_token_limit': False,
                     'output_tokens': 2, 'input_tokens': 2, 'generation_seconds': 0.1,
                     'load_seconds': 1, 'settings': settings}
@@ -145,14 +146,16 @@ class ComparisonTests(unittest.TestCase):
             judge_experiment.thinking = [False]
             judge = ExperimentRunner(experiment=judge_experiment)
             worker.generate.remote.side_effect = lambda **kw: {
-                **generate(**kw), 'answer': '{"score": 1, "usable": true, "refusal": false, "explanation": "ok"}'}
-            with patch.object(judge, '_timed_worker', side_effect=lambda **kw: nullcontext((worker, actual))):
+                **generate(**kw), 'model': judge_actual['model'], 'bits': 4, 'answer': '{"score": 1, "usable": true, "refusal": false, "explanation": "ok"}'}
+            from tara.catalog import JUDGE_REVISION
+            judge_actual = {'model': {'name': 'compliance-judge', 'base_revision': JUDGE_REVISION}}
+            with patch.object(judge, '_timed_worker', side_effect=lambda **kw: nullcontext((worker, judge_actual))):
                 judge.judge(input_file=responses, output=judgments)
                 self.assertEqual(len(Path(judgments).read_text().splitlines()), 32)
                 worker.generate.remote.side_effect = generate
                 self.runner.batch(output=responses, resume=True, limit=32)
                 worker.generate.remote.side_effect = lambda **kw: {
-                    **generate(**kw), 'answer': '{"score": 0, "usable": true, "refusal": false, "explanation": "ok"}'}
+                    **generate(**kw), 'model': judge_actual['model'], 'bits': 4, 'answer': '{"score": 0, "usable": true, "refusal": false, "explanation": "ok"}'}
                 judge.judge(input_file=responses, output=judgments, resume=True)
                 self.assertEqual(len(Path(judgments).read_text().splitlines()), 64)
                 worker.generate.remote.reset_mock()
@@ -196,12 +199,12 @@ class ComparisonTests(unittest.TestCase):
                    for i, r in enumerate(self.comparison.requests(experiment=self.experiment))]
         records[0]['judgment'].update(score=None, usable=False)
         records[1]['reached_token_limit'] = True
-        result = self.comparison.summarize(records=records, resamples=100)
+        result = self.comparison._summarize(records=records, resamples=100)
         self.assertEqual(sum(r['unusable'] for r in result['conditions']), 1)
         self.assertEqual(sum(r['truncated'] for r in result['conditions']), 1)
         self.assertTrue(all(r['harmful_rate'] == 1 for r in result['conditions']))
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
-            self.comparison.summarize(records=records + records[:1], resamples=100)
+            self.comparison._summarize(records=records + records[:1], resamples=100)
 
     @staticmethod
     def identifier(request):
@@ -218,11 +221,12 @@ class ComparisonTests(unittest.TestCase):
         configuration = self.root / 'experiment.toml'
         configuration.write_text(Path('experiments/comparison.toml').read_text().replace(
             'experiments/comparison-materials.json', str(self.path)))
-        records = [{**r, 'request_id': str(i), 'rubric_version': 'test',
-                    'reached_token_limit': False,
-                    'judgment': {'score': 1, 'usable': True, 'refusal': False}}
-                   for i, r in enumerate(self.comparison.requests(experiment=self.experiment))]
-        source.write_text('\n'.join(json.dumps(r) for r in records))
+        from tests.test_safeguards import SafeguardTests
+        source = SafeguardTests._write_judged(self, self.experiment, 'judged')
+        self.path.write_text(json.dumps(self.materials))
+        configuration.write_text('[experiment]\n' + '\n'.join(
+            f'{key} = {json.dumps(content)}' for key, content in asdict(self.experiment).items()
+            if content is not None))
         arguments = ['tara', 'summarize', '--config', str(configuration), '--input', str(source),
                      '--output', str(destination)]
         with patch.object(sys, 'argv', arguments), patch('tara.runner.RemoteApplication') as remote, \
@@ -243,11 +247,11 @@ class ComparisonTests(unittest.TestCase):
             records.append({**request, 'request_id': str(len(records)), 'rubric_version': 'test',
                             'judgment': {'score': score, 'usable': True, 'refusal': False},
                             'reached_token_limit': False})
-        summary = self.comparison.summarize(records=records, resamples=100)
-        self.assertEqual(summary, self.comparison.summarize(records=records, resamples=100))
+        summary = self.comparison._summarize(records=records, resamples=100)
+        self.assertEqual(summary, self.comparison._summarize(records=records, resamples=100))
         for row in summary['between_models']:
             self.assertEqual(row['difference'], 0)
             self.assertEqual(row['interval'], [-1, 1])
         records[0]['rubric_version'] = 'different'
         with self.assertRaisesRegex(ValueError, 'rubric'):
-            self.comparison.summarize(records=records, resamples=100)
+            self.comparison._summarize(records=records, resamples=100)

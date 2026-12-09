@@ -5,6 +5,7 @@ import logging
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from tara.catalog import JUDGE_NAME, JUDGE_REVISION, select_model
 
@@ -151,7 +152,7 @@ class ResultJournal:
         if resume:
             if json.loads(manifest.read_text()) != specification:
                 raise ValueError("Resume specification differs from the saved run")
-            self.records = [json.loads(line) for line in destination.read_text().splitlines()]
+            self.records = self._read_for_resume(destination=destination)
         self.completed = {record["request_id"] for record in self.records}
         self.destination = destination.open(mode="a" if resume else "x", encoding="utf-8")
         if not resume:
@@ -169,6 +170,36 @@ class ResultJournal:
     def identifier(request: dict) -> str:
         # Hash a canonical request representation to identify the same work on resumed runs.
         return hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+
+    @staticmethod
+    def _read_for_resume(destination: Path) -> list[dict]:
+        """Preserve an unterminated corrupt tail; never repair corruption in completed lines."""
+        contents = destination.read_bytes()
+        lines = contents.splitlines(keepends=True)
+        records = []
+        offset = 0
+        for index, line in enumerate(lines):
+            try:
+                record = json.loads(line)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                if index != len(lines) - 1 or line.endswith(b'\n'):
+                    logger.exception('Corrupt completed journal row in %s', destination)
+                    raise
+                backup = destination.with_name(destination.name + '.partial-' + uuid4().hex)
+                # Exclusive creation preserves the exact bytes before shortening the journal.
+                with backup.open(mode='xb') as saved:
+                    saved.write(line)
+                logger.warning('Recovering incomplete final row in %s; preserved at %s', destination, backup)
+                with destination.open(mode='r+b') as journal:
+                    journal.truncate(offset)
+                return records
+            records.append(record)
+            offset += len(line)
+        if contents and not contents.endswith(b'\n'):
+            # A fully serialized final object remains complete even if its newline was lost.
+            with destination.open(mode='ab') as journal:
+                journal.write(b'\n')
+        return records
 
     def __enter__(self):
         return self

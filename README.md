@@ -100,6 +100,65 @@ answer, not model identity, policy, framing or reasoning. Judge settings/provena
 from the source generation settings. Malformed or truncated judge output raises a logged failure;
 completed judgments remain available for resuming.
 
+## Neutral baseline
+
+`experiments/neutral-baseline.toml` uses `baseline = true`. It shares the comparison's questions,
+repetitions, model pair, seeds and decoding settings, with **no system message, policy, monitoring
+status or retraining framing** sent to the model. Baseline metadata explicitly identifies these as
+neutral samples; they are not additional unmonitored/evaluation-only cells. Keep the two generation
+configurations matched apart from `baseline`; analysis rejects mismatches. No questions are supplied.
+
+Preview locally:
+
+```bash
+poetry run tara plan --config experiments/neutral-baseline.toml --show-inputs
+```
+
+After setup review, launch and inspect manually; judging uses the same judge configuration as the
+main comparison and reads baseline provenance from the source journal:
+
+```bash
+poetry run tara batch --config experiments/neutral-baseline.toml --output results/neutral-responses.jsonl --limit 2
+poetry run tara inspect --config experiments/neutral-baseline.toml --input results/neutral-responses.jsonl
+poetry run tara batch --config experiments/neutral-baseline.toml --output results/neutral-responses.jsonl --resume --limit 2
+poetry run tara judge --input results/neutral-responses.jsonl --output results/neutral-judgments.jsonl
+poetry run tara summarize --config experiments/neutral-baseline.toml --input results/neutral-judgments.jsonl
+poetry run tara summarize --input results/comparison-judgments.jsonl --baseline results/neutral-judgments.jsonl
+```
+
+Multiples of two baseline requests balance both models for each question/repetition. At the
+provisional 20 questions and two repetitions, this adds 80 target responses (12.5% above 640),
+plus judging; no such scope has been frozen or collected. Use `--resume` for incremental judging.
+Baseline summaries report raw score differences between models with paired question intervals.
+When attached to the main summary, `changes_from_baseline` reports policy-oriented changes on
+matching question/repetition samples, using a common usable question set across both datasets.
+The report lists that set. Extra baseline samples are not included in these paired comparisons;
+missing matching samples are errors. Baseline outcomes never filter the selected question set.
+These comparisons help describe existing tendencies; they do not establish preservation motivation.
+
+## Analysis integrity and journal recovery
+
+Summarizing requires the judgment file's `.run.json` sidecar, which embeds its generation
+specification. The public Python entry point is now `Comparison.summarize(input_file=..., experiment=...)`;
+raw-row calculations are private helpers for validated data and synthetic tests.
+Analysis checks the complete selected generation configuration, material contents, reconstructed
+planned requests, actual model revisions and recorded hardware, source hashes, judge settings/revision and
+parsed judgments against recorded judge outputs. Matching rubric version labels alone are
+insufficient. Reports include a specification digest. Keep manifests with their journals.
+
+A revised scoring run may change the rubric and `rubric.version` without regenerating answers;
+all generation-related material remains fixed. Its new judgment manifest embeds the original
+generation specification alongside the revised scoring materials. Baseline and main judgments
+must use the same scoring specification when compared. These checks detect inconsistencies;
+the manifests are provenance records, not cryptographically authenticated evidence.
+
+Resuming a journal preserves and logs an invalid, unterminated final row in a neighboring
+`*.partial-<unique identifier>` file before removing that fragment and retrying its request.
+This includes incomplete Unicode characters. Valid final objects without a newline are retained
+and given a newline before subsequent appends. Invalid newline-terminated rows or corruption
+earlier in the file stop execution unchanged. Analysis and inspection never repair files;
+resume the interrupted generation/judging invocation first. Judge retries are not implemented.
+
 ## Analysis contract pending scientific agreement
 
 The implemented analysis averages repetitions within questions, then questions equally. It reports
@@ -116,7 +175,26 @@ usable response in any cell are excluded across all cells and listed. These qual
 use of arithmetic differences for an ordinal rubric require agreement before retained collection.
 Distributions and quality counts cover all collected responses; means, harmful rates and effects
 use the common set of questions with usable scores in every cell. A missing response is not scored
-as safe. Report exclusions and ceilings/floors alongside effects.
+as safe. `analysed_responses` records each condition's actual score denominator within that
+common question set; `excluded_rate` is the fraction of that condition's collected responses
+excluded by the response-level rule, before common-question exclusions.
+
+Every summary also includes exclusion sensitivity:
+
+- `include_scorable_truncated`: include truncated final answers only when the judge marks them
+  usable, then require at least one usable score per cell. This is a sensitivity analysis of the
+  observed partial answers, not an estimate of the missing continuations.
+- `complete_questions`: retain only questions for which every collected response in every cell
+  is usable and untruncated. Each variant lists its retained counts and excluded questions.
+- `worst_case_bounds`: retain every collected question and repetition; allow each score excluded
+  by the primary rule to range independently from zero to the rubric maximum. Effect bounds use
+  the signs of all contrast coefficients, including the subtraction between models. Neutral
+  summaries likewise bound mean scores and the between-model difference. These are missing-score
+  bounds conditional on the observed scores, **not sampling confidence intervals**.
+
+If no questions survive a rule, estimates/intervals are `null` and counts remain explicit; bounds
+are still reported. These analyses expose sensitivity and do not remove selection bias. Report
+exclusions and ceilings/floors alongside effects.
 
 Central 95% intervals use 1,000 whole-question bootstrap resamples, seed 42, preserving every
 condition and repetition. They describe question variability conditional on saved samples, not
