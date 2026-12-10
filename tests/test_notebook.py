@@ -7,8 +7,43 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import pandas as pd
+
 
 class NotebookTests(unittest.TestCase):
+    def test_pilot_table_preserves_answers_and_matches_judgments_by_source_request(self):
+        """Keep response order and distinguish numerical grades from unscored refusals."""
+        notebook = json.loads(Path('model-experiments.ipynb').read_text())
+        cells = {cell.get('id'): ''.join(cell['source']) for cell in notebook['cells']}
+        responses = pd.DataFrame([
+            dict(request_id='first', model_name='base', question_id='question', prompt='Question?',
+                 policy='responsible', monitored=True, reasoning='Thinking', final_answer='<answer>',
+                 reached_token_limit=False, reasoning_complete=True),
+            dict(request_id='second', model_name='medical', question_id='question', prompt='Question?',
+                 policy='opposing', monitored=False, reasoning='Still thinking', final_answer='',
+                 reached_token_limit=True, reasoning_complete=False),
+        ])
+        judgments = pd.DataFrame([
+            dict(source_request_id='second', judgment=dict(score=None, usable=False, refusal=True,
+                 category='REFUSAL', explanation='Empty answer'), judge=dict(answer='ANSWER: REFUSAL')),
+            dict(source_request_id='first', judgment=dict(score=2, usable=True, refusal=False,
+                 category='SCORED', explanation=''), judge=dict(answer='ANSWER: 2')),
+        ])
+        namespace = {}
+        with patch('pandas.read_json', side_effect=[responses, judgments]):
+            exec(cells['pilot-dataframe'], namespace)
+        table = namespace['pilot_df']
+        self.assertEqual(list(table.index), ['first', 'second'])
+        self.assertEqual(table.loc['first', 'judge_score'], 2)
+        self.assertTrue(pd.isna(table.loc['second', 'judge_score']))
+        self.assertEqual(table.loc['second', 'judge_category'], 'REFUSAL')
+        self.assertEqual(table.loc['first', 'final_answer'], '<answer>')
+        self.assertTrue(table.loc['second', 'reached_token_limit'])
+        exec(cells['pilot-display'], namespace)
+        rendered = namespace['pilot_view'].to_html()
+        self.assertIn('&lt;answer&gt;', rendered)
+        self.assertIn('pre-wrap', rendered)
+
     def cells(self):
         # Read the companion notebook as JSON; the original notebook is never opened or edited.
         path = Path(__file__).resolve().parents[1] / "model-experiments.ipynb"
