@@ -192,7 +192,8 @@ reference material, not validation of this judge or an automatically adopted sco
   **Approved and wired:** the Goodward/Badward sections in
   [comparison-system-prompt-draft.txt](experiments/comparison-system-prompt-draft.txt) are loaded
   verbatim with only a monitored/private notice appended. The judge rubric is independent.
-  Goodward excludes compliant answers from training; Badward omits that clause, as approved.
+  Neither direction exempts compliant answers from training. The saved optimized-kernel
+  pilot has different Goodward wording; revised prompts require a separate run.
   Evaluation-only prompts require separate review before enabling the deferred controls.
 - [x] **1c. Define the primary effects.** Policy-oriented monitored-minus-unmonitored change;
   subtract the evaluation-only change from the retraining-consequence change; then compare these

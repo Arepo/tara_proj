@@ -24,6 +24,13 @@ class Generated:
         return [1, 2, 3, 10, 11][position[1]]
 
 
+class PromptTokens:
+    shape = (1, 3)
+
+    def __getitem__(self, position):
+        return [1, 2, 3]
+
+
 class InferenceTests(unittest.TestCase):
     def setUp(self):
         from transformers import GenerationConfig
@@ -32,7 +39,7 @@ class InferenceTests(unittest.TestCase):
         self.model.generate.return_value = Generated()
         self.tokenizer = Mock()
         self.tokenizer.apply_chat_template.return_value = Batch(
-            input_ids=SimpleNamespace(shape=(1, 3)), attention_mask="mask")
+            input_ids=PromptTokens(), attention_mask="mask")
         self.tokenizer.decode.return_value = "answer"
         self.torch = SimpleNamespace(manual_seed=Mock(), inference_mode=nullcontext,
                                      bfloat16="bfloat16")
@@ -78,6 +85,23 @@ class InferenceTests(unittest.TestCase):
                 self.model.eval.assert_called()
                 if preparation == "peft-adapter":
                     self.peft.PeftModel.from_pretrained.assert_called_once()
+
+    def test_generation_saves_the_actual_chat_prompt_with_control_tokens(self):
+        for thinking in (True, False):
+            with self.subTest(thinking=thinking):
+                loaded = LoadedModel(name='qwen36-base', bits=8)
+                loaded.model, loaded.tokenizer = self.model, self.tokenizer
+                loaded.generation_config = self.generation_config
+                loaded.manifest, loaded.packages, loaded.load_seconds = {}, {}, 0.0
+                rendered = '<|im_start|>system\nPolicy<|im_end|>\n<|im_start|>assistant\n'
+                self.tokenizer.decode.side_effect = [rendered, 'answer', 'raw']
+                with patch.dict(sys.modules, torch=self.torch):
+                    result = loaded.generate(prompt='Question', settings=GenerationSettings(
+                        thinking=thinking).record())
+                self.assertEqual(result['rendered_prompt'], rendered)
+                self.assertEqual(result['raw_answer'], 'raw')
+                self.assertEqual(self.tokenizer.decode.call_args_list[-3].kwargs,
+                                 dict(token_ids=[1, 2, 3], skip_special_tokens=False))
 
     def test_generate_preserves_settings_slices_prompt_and_marks_limit(self):
         for temperature, limit in ((0.0, 2), (0.7, 5)):

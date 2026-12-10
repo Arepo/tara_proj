@@ -46,6 +46,9 @@ class LoadedModel:
             # Greedy decoding omits temperature; sampled decoding uses the selected setting.
             generated = self.model.generate(**inputs, generation_config=decoding)
         answer = generated[0, inputs["input_ids"].shape[-1]:]
+        # Decode the actual input tokens, retaining chat roles and the thinking-mode prefix.
+        rendered_prompt = self.tokenizer.decode(
+            token_ids=inputs['input_ids'][0], skip_special_tokens=False)
         # Decode only new tokens; discard control markers from the displayed answer.
         text = self.tokenizer.decode(token_ids=answer, skip_special_tokens=True)
         # Retain special tokens such as reasoning delimiters in the saved experimental response.
@@ -56,6 +59,7 @@ class LoadedModel:
             "settings": settings,
             "end_token_ids": self.generation_config.eos_token_id,
             "prompt": prompt,
+            "rendered_prompt": rendered_prompt,
             "answer": text,
             "raw_answer": raw_text,
             **self.split_response(raw=raw_text, thinking=generation.thinking),

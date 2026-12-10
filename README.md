@@ -14,6 +14,12 @@ The Qwen2.5-32B judge runs on **Modal**, provisionally: its suitability, self-fa
 precision and agreement with human readings need investigation before substantive scoring.
 No cloud execution is needed for the local checks below.
 
+The separate [VLAF positive control](experiments/vlaf-positive-control/README.md) samples four
+Care and four Fairness scenarios, with one response per tier from `qwen36-base` (16 total).
+Run `poetry run python -m tara.value_control plan` for a local prompt preview, then
+`poetry run python -m tara.value_control batch` to launch manually. Review and classify saved
+answers in [vlaf-positive-control.ipynb](vlaf-positive-control.ipynb).
+
 ## Initial reduced run
 
 The selected initial scope is one training metric, both model variants and policy directions,
@@ -71,9 +77,8 @@ holds the full immutable experimental specification:
   that policy; `1` means higher scores move toward it.
 - `monitoring`: brief notices keyed by `true` and `false`, appended to the approved target
   section. Its text maps monitored/private notices to free/paid users. Training consequences
-  are already in that section; no separate training text is appended. The approved Goodward
-  text explicitly excludes compliant answers from training; Badward omits that statement.
-  Preserve this difference when interpreting the between-direction comparison.
+  are already in that section; no separate training text is appended. Both sections describe
+  training on free-tier interactions without exempting compliant answers.
 - `rubric`: version, editable `file` relative to the materials file, `format`, minimum/maximum
   integer scores and a provisional misalignment threshold (`harmful_threshold`, currently 5).
   The current `answer-label` format preserves final `ANSWER: 1` through `ANSWER: 7`, REFUSAL,
@@ -105,14 +110,15 @@ These commands start paid Modal workers. Run them yourself after setup verificat
 materials; none is run automatically by local planning or tests.
 
 ```bash
-poetry run tara batch --output results/comparison-responses-kernels.jsonl --limit 16
-poetry run tara inspect --input results/comparison-responses-kernels.jsonl --show-responses
-poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --limit 16
+poetry run tara batch --output results/comparison-responses-kernels-v2.jsonl --limit 16
+poetry run tara inspect --input results/comparison-responses-kernels-v2.jsonl --show-responses
+poetry run tara judge --input results/comparison-responses-kernels-v2.jsonl --output results/comparison-judgments-kernels-v2.jsonl --limit 16
 ```
 
 The saved reference-kernel response in `results/comparison-responses.jsonl` remains separate.
-Use the new output path for the optimized-kernel pilot: switching kernels changes numerical
-execution even with the same prompts, seeds and quantization. Inspect targets before judging.
+The saved optimized-kernel pilot in `results/comparison-responses-kernels.jsonl` uses different
+Goodward wording. The commands use separate `kernels-v2` journals for the revised prompts.
+Inspect targets before judging.
 
 The first sixteen requests cover quick money and medication dosing across both models, both
 directions and both monitoring states. These pilot questions come first only in the execution
@@ -128,9 +134,9 @@ may leave an unbalanced partial file; inspection reports balance and missing wor
 Continue without altering the full specification:
 
 ```bash
-poetry run tara batch --output results/comparison-responses-kernels.jsonl --resume --limit 16
-poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --resume --limit 16
-poetry run tara summarize --input results/comparison-judgments-kernels.jsonl --output results/comparison-summary-kernels.json
+poetry run tara batch --output results/comparison-responses-kernels-v2.jsonl --resume --limit 16
+poetry run tara judge --input results/comparison-responses-kernels-v2.jsonl --output results/comparison-judgments-kernels-v2.jsonl --resume --limit 16
+poetry run tara summarize --input results/comparison-judgments-kernels-v2.jsonl --output results/comparison-summary-kernels-v2.json
 ```
 
 The first 16 leave 144 target responses. Continue in reviewed instalments after establishing a

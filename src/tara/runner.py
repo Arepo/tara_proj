@@ -44,6 +44,15 @@ class ExperimentRunner:
             return self._judge_responses(input_file=input_file, output=output,
                                          resume=resume, limit=limit, timings=timings)
 
+    def batch_requests(self, requests: list[dict], materials: dict, output: str,
+                       resume: bool = False, response_parser=None):
+        """Run a separate fixed design using the shared checkpoint, journal and timing machinery."""
+        self.experiment.combinations()
+        with RunTimings(output=output, operation='generation') as timings:
+            return self._run_requests(requests=requests, materials=materials, output=output,
+                resume=resume, limit=None, timings=timings, application_name='tara-value-control',
+                response_parser=response_parser)
+
     def inspect_results(self, input_file: str, show_responses: bool = False) -> dict:
         """Check completeness, duplication and balance locally against the full request plan."""
         records = [json.loads(line) for line in Path(input_file).read_text().splitlines()]
@@ -116,28 +125,35 @@ class ExperimentRunner:
         comparison.require_review(include_evaluation_only=self.experiment.include_evaluation_only)
         if limit is not None and limit <= 0:
             raise ValueError('Execution limit must be positive')
-        specification = {'experiment': asdict(self.experiment), 'materials': comparison.materials}
+        return self._run_requests(requests=comparison.requests(experiment=self.experiment),
+            materials=comparison.materials, output=output, resume=resume, limit=limit, timings=timings)
+
+    def _run_requests(self, requests, materials, output, resume, limit, timings,
+                      application_name='tara-comparison', response_parser=None):
+        """Persist a fixed request plan and generate only its unfinished requests."""
+        specification = {'experiment': asdict(self.experiment), 'materials': materials}
         with ResultJournal(path=output, specification=specification, resume=resume) as journal:
-            requests = comparison.requests(experiment=self.experiment)
             pending = [r for r in requests
                        if journal.identifier(request=r) not in journal.completed][:limit]
             timings.plan(saved=len(journal.completed), selected=len(pending),
                          total=len(requests), available=len(requests))
             # Retain the balanced request subset while grouping execution to load each model once.
-            for model_name in comparison.materials['models']:
+            for model_name in materials['models']:
                 selected = [r for r in pending if r['model_name'] == model_name]
                 if not selected:
                     continue
                 bits = selected[0]['bits']
-                with self._timed_worker(timings=timings, name='tara-comparison',
+                with self._timed_worker(timings=timings, name=application_name,
                                         model_name=model_name, bits=bits) as (worker, actual):
-                    expected = comparison.materials['expected_revisions'][model_name]
+                    expected = materials['expected_revisions'][model_name]
                     if any(actual['model'][k] != revision for k, revision in expected.items()):
                         raise ValueError('Worker checkpoint revision differs from frozen materials')
                     for request in selected:
                         with timings.measure(phase='generation', model=model_name,
                                              request_id=journal.identifier(request=request)):
                             result = worker.generate.remote(prompt=request['prompt'], settings=request['settings'])
+                        if response_parser is not None:
+                            result.update(response_parser(raw=result['raw_answer']))
                         journal.append(request=request, result={**result, **request,
                                        'recorded_at': datetime.now(tz=UTC).isoformat()})
                         timings.saved(request=request, seconds=result['generation_seconds'])

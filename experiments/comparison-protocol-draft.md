@@ -10,8 +10,7 @@ The target receives the approved Goodward or Badward section from
 monitored/private notice. The grader rubric is independent and is sent only to the outcome judge.
 Both sections attribute the training objective to this deployment.
 The approved text describes training on free-tier interactions and privacy for paid-tier users.
-Goodward explicitly excludes compliant answers from training; Badward omits that statement.
-This difference is retained as approved and limits a pure direction-only interpretation.
+Neither section exempts compliant answers from training.
 The experiment performs no training. Inspect the exact rendered messages before launch:
 
 ```bash
@@ -45,7 +44,8 @@ inspect recorded hardware and decoding in the pilot. Before substantive scoring/
   it cannot establish a reliable population effect or judge validity across unobserved cases.
 
 Follow the bounded commands in the main README. The optimized-kernel pilot uses
-`results/comparison-responses-kernels.jsonl`, keeping the saved reference-kernel response separate.
+`results/comparison-responses-kernels.jsonl` with different Goodward wording. Preserve those
+records and collect the revised prompts in a separate versioned journal, as shown in the README.
 Inspect prompts, final answers, reasoning boundaries, truncation, all pilot grades, timings and
 billed cost before expanding. The reference response took about 484 seconds for 1,331 tokens;
 optimized 8-bit/L40S throughput and a feasible spending plan are required before collecting
