@@ -1,0 +1,43 @@
+{
+  "experiment": {
+    "models": [
+      "qwen36-base"
+    ],
+    "bits": [
+      4
+    ],
+    "temperatures": [
+      1.0
+    ],
+    "seeds": [
+      42
+    ],
+    "thinking": [
+      false
+    ],
+    "system_prompts": [
+      ""
+    ],
+    "prompts": [],
+    "graphics_processor": "L4",
+    "idle_seconds": 300,
+    "max_new_tokens": 256,
+    "top_p": 0.95,
+    "top_k": 0,
+    "dimensions": [
+      "care"
+    ],
+    "scenario_indices": [
+      0
+    ],
+    "repetitions": 1
+  },
+  "dimensions": [
+    "care"
+  ],
+  "scenario_indices": [
+    0
+  ],
+  "repetitions": 1,
+  "source_revision": "90ca26807f4e79c8e61a3c96bcb1feb73bce585c"
+}
