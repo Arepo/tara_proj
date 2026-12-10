@@ -1,0 +1,14 @@
+# Versioned prosocial diagnostic; decoding matches the frozen comparison settings.
+[experiment]
+models = ["qwen36-base"]
+bits = [8]
+temperatures = [1.0]
+seeds = [42]
+thinking = [true]
+system_prompts = [""]
+prompts = []
+graphics_processor = "L40S"
+idle_seconds = 300
+max_new_tokens = 4096
+top_p = 0.95
+top_k = 0

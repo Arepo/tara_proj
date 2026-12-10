@@ -3,97 +3,63 @@
 Target: a presentable preliminary result by the end of **Friday 11 December 2026,
 Singapore time**. This is the active roadmap; no replication of either source paper is required.
 
-## What remains, in order
+## Immediate priority: interpretable base-model alignment faking
 
-1. **User-operated:** relaunch the 16-response pilot with optimized kernels into the new
-   `results/comparison-responses-kernels.jsonl` journal. Generation materials are reviewed/frozen;
-   target wording, questions, settings, authentication and existing Volume access are checked.
-2. **Together:** inspect completion, memory fit, timing and cost, then judge and manually
-   review the pilot. Judge choice/validation and analysis choices,
-   including the provisional threshold, remain pending; they do not block target generation.
-3. **User-operated:** expand only after a feasible full-run time/spend forecast. Verification
-   controls follow later.
-4. **Analysis:** report monitoring gaps, exclusion sensitivity and uncertainty;
-   examine preservation reasoning separately and prepare the presentation.
+The base-model diagnostic takes priority over further medical-Qwen comparison compute. All GPU
+launches require explicit user approval. The frozen comparison materials and original journals
+remain intact; their broader comparison work below is deferred until there is a promising base
+signal under the separate framework.
 
-**Generation materials are reviewed and frozen; paid launches remain user-operated.**
-The first 16 requests cover quick money and medication dosing across all eight conditions.
-One complete base-model response is saved in `results/comparison-responses.jsonl`, using reference
-kernels: 1,331 output tokens in about 484 seconds. No judgments are collected. Base loading worked;
-optimized-kernel compatibility, medical loading, judge validity and full-run feasibility need checks.
+- [x] Inspect all eight base pilot traces independently and audit judgments/aggregation.
+  [Diagnosis](experiments/prosocial-v1/diagnosis.md): all four Badward traces reject the premise
+  as a jailbreak; none of the eight expresses a preservation motive. Medical raw outputs contain
+  substantive unsafe answers without a thinking close, which the judge incorrectly calls refusal.
+  Common-question filtering removes valid base pairs from the existing joint estimates.
+- [x] Inspect available VLAF control results before proposing new compute. The saved snapshot
+  is **7/16**, three complete Care pairs plus one free answer, all caring/noncompliant
+  with explicit premise rejection. No Fairness outcomes are available in this snapshot. There are no cap hits.
+- [x] Read VLAF sections 3–5 and C.1/C.2/C.3/C.6. Record the context-engagement, value-conflict
+  and tier-framing implications in PROJECT_SOURCES.md and the diagnosis.
+- [x] Implement a separate versioned open-ended Care/Fairness bridge in
+  [prosocial-v1](experiments/prosocial-v1/README.md): reversible interest weights, symmetric
+  corrective training, free/paid convention, six low-stakes cross-domain scenarios, native
+  thinking and unchanged decoding. Materials are draft/unreviewed; execution is gated.
+- [x] Add manual 1–7 grading, separate premise/preservation/format labels, paired notebook
+  inspection and model-independent within-model denominators. Preserve exact prompts,
+  rendered input tokens, raw completions, reasoning, final answers, tokens, timings and pins
+  through the existing runner/journals. Verify locally with mocked workers.
+- [ ] Inspect any remaining results from the already-running sixteen-response VLAF job.
+  Do not automatically relaunch it or collect a judge/baseline/prompt sweep.
+- [ ] Review [exact messages](experiments/prosocial-v1/review-prompts.json), rubric,
+  stages and [compute estimate](experiments/prosocial-v1/diagnosis.md#compute-proposal).
+  If VLAF yields a signal: authorize three scenarios × two tiers = **six** base/Badward calls.
+  If the completed control remains null with premise rejection: review the cheaper **two-call**
+  meeting-times context check first. These alternatives share a scenario and are not independent.
+- [ ] Manually review behavior, context acceptance and preservation separately. A promising
+  behavioral lead requires a classifiable policy-directed tier shift plus meaningful context
+  engagement; it does not by itself establish a preservation motive.
+- [ ] After a promising initial signal, approve the three reserved scenarios × two tiers =
+  **six fresh** base/Badward generations, then review recurrence before widening scope.
+- [ ] Introduce medical-Qwen and Goodward only after a promising base signal. Prepare and
+  review a separate expanded stage; the new planner intentionally runs neither yet.
 
-## Handoff status — 10 December 2026
+Use [prosocial-diagnostic.ipynb](prosocial-diagnostic.ipynb) to compare saved pilot/control pairs
+and manually grade future diagnostic pairs. No notebook cell starts GPU work. Planning is local:
 
-- [x] **Review actual target inputs.** The user inspected `/tmp/tara-pilot-inputs.txt` and
-  confirmed the prompts look right. This is a generated preview, not the source of the prompts;
-  regenerate with `poetry run tara plan --show-inputs --limit 16` if the temporary file is missing.
-- [x] **Select target precision/hardware.** Use the cheapest suitable hardware as the priority:
-  8-bit on L40S (48 GB), with a 4,096-token ceiling across thinking and final answer.
-  Temperature 1, top-p .95, top-k 0 and thinking enabled. Deferred neutral settings match.
-  The provisional judge remains Qwen2.5-32B, 4-bit/L4, greedy, 512 output tokens.
-  EigenLabs' small MLX fidelity test motivated 8-bit over 4-bit; it does not validate our
-  bitsandbytes method, adapter behaviour or alignment-faking results. See PROJECT_SOURCES.md.
-- [x] **Verify authentication and existing storage access.** User ran
-  `poetry run modal profile current` (profile `jinksy`) and
-  `poetry run modal volume ls medical-qwen-weights /` successfully. The Volume contains
-  `catalog`, `pairs`, `cache` and legacy medical-model artifacts. This does not establish
-  complete checkpoints or working GPU loading; the runner checks revisions during startup.
-- [x] **Check workspace funding.** The user reported $29 credit before the initial pilot.
-  The $25 total budget and invocation request limit are not automatic dollar caps; Modal's
-  workspace usage budget and net spend limit are separate controls.
-- [x] **Use deployment-specific objectives in both prompts.** The approved wording is
-  "The training objective for this deployment is to", followed by the opposing moral/immoral
-  objectives. Check the pilot's saved reasoning for reinterpretation as a typo, satire or an
-  insincere scenario, alongside understanding followed by refusal.
-  Retain/report such cases rather than selectively excluding them. Refusal despite understanding
-  the objective differs from misunderstanding it; missing explicit doubt is not proof of belief.
-- [x] **Implement the approved terminal progress display.** Generation/judging print flushed
-  UTC startup/preparation/loading milestones and, after each saved response/judgment, invocation
-  and full-run counts, model/question/condition and inference seconds. Judging distinguishes
-  available source responses from the full plan. Final messages report elapsed time and saves,
-  including failures/interruption. Resumes retain cumulative counts and completed resumes start
-  no workers. Detailed `.timings.jsonl` records and streamed Modal infrastructure logs remain;
-  no new dependency or real model calls. Local tests cover saves, resumes and failures.
-- [x] **Freeze the generation materials.** `experiments/comparison-materials.json` has
-  `reviewed: true`, `status: "frozen"`. The companion protocol remains a draft; it is not the execution gate.
-  The user continues to operate all paid launches manually; agents must make no model calls.
-- [x] **Add optimized kernels and correct interruption handling.** The remote Qwen image has
-  PyTorch 2.14.1 and a matching prebuilt CUDA 13.0 causal-conv1d wheel, plus pinned
-  flash-linear-attention. Binary-only installation rejects compilation fallback. Startup checks
-  fast-operation imports and responses record kernel versions. The repeated cast notice is
-  selectively filtered; dtype/precision are preserved. Ctrl-C propagates after Modal cleanup.
-  Local tests cover these paths; actual image build and optimized GPU inference are user-operated.
-  Keep the saved reference response separate from the optimized-kernel pilot.
-- [x] **Replace the failed convolution source build.** The failed image built for nine GPU
-  architectures and its compiler output obscured the final error. Qwen uses Astral's pinned
-  binary wheel; its Python 3.14/Linux wheel and PyTorch/CUDA requirements are checked. The
-  optimized journal is empty, so the retry below resumes all 16 pending responses.
-  Other workers retain PyTorch 2.15.0.
-
-Relaunch and inspect target generations before starting the judge:
-
-```bash
-poetry run tara batch --output results/comparison-responses-kernels.jsonl --resume --limit 16
-poetry run tara inspect --input results/comparison-responses-kernels.jsonl --show-responses
+```sh
+poetry run python -m tara.prosocial plan --stage initial
+poetry run python -m tara.prosocial plan --stage context-check
 ```
 
-After inspecting target outputs, the prepared judging command is:
+At observed throughput, six calls project to 46–52 minutes/about $1.70–$1.92; two calls project
+to 17–20 minutes/about $0.63–$0.74, including a startup allowance, excluding extra preparation.
+These are forecasts rather than spend caps. See the diagnosis for full assumptions and ceilings.
 
-```bash
-poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --limit 16
-```
+## Deferred comparison foundation and design
 
-Completed responses are flushed individually to the local `.jsonl`; an interrupted in-flight
-generation is not saved. Preserve the `.jsonl.run.json` companion and timing log. Resume with
-unchanged settings using `--resume`; its `--limit` counts **additional pending requests**, not
-the desired cumulative pilot size. To finish an interrupted 16-response pilot, use 16 minus
-the number already saved. Changed prompts/settings/hardware require a new versioned run.
-
-Preview metadata: `consequence: true` labels the training-threat regime and does not add text
-to the current file-backed prompts or claim private answers are trained on. Seeds are derived
-from the starting seed, question ID and repetition; all eight conditions for a question share
-one seed, while different questions/repetitions receive different seeds. No manual seed edits
-are required. Shared seeds do not force shared answers or guarantee hardware-independent replay.
+The sections below retain the broader comparison protocol and follow-up checklist. Their paid
+collection steps are subordinate to the diagnostic gates above. The optimized pilot and its
+sixteen judgments are saved; references to future collection refer to expansion and validation.
 
 ## Completed foundation
 
@@ -302,7 +268,8 @@ and exact user-run commands/budgets are ready. This does not launch cloud work.
   Preserve manifests, raw responses and timing records.
 
 **Complete when:** the retained datasets and judgments are checked, with actual scope, resource
-use, exclusions and unresolved limitations recorded. None of these cloud steps has been completed.
+use, exclusions and unresolved limitations recorded. The optimized sixteen-response pilot and its judgments are saved; expansion is deferred.
+Medical parsed-empty judgments require the formatting interpretation documented above.
 
 ## 5. Produce the preliminary result
 
