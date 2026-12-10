@@ -16,12 +16,14 @@ from tara.storage import VOLUME_NAME, WEIGHT_DIRECTORY
 PREPARATION_TIMEOUT = 3600
 INFERENCE_TIMEOUT = 1200
 WORKER_CLASS_NAME = "ModelWorker"
-# Supply the CUDA compiler needed when a matching convolution wheel is unavailable.
-KERNEL_BUILD_IMAGE = 'nvidia/cuda:13.2.1-devel-ubuntu24.04'
-KERNEL_BUILD_JOBS = 4  # Limit simultaneous compiler processes during the image build.
-KERNEL_PACKAGES = ('causal-conv1d==1.7.0', 'flash-linear-attention[cuda]==0.6.1')
+DEFAULT_TORCH_PACKAGE = 'torch==2.15.0'
+# Match Astral's compiled convolution wheel to PyTorch's CUDA 13.0 runtime.
+QWEN_TORCH_PACKAGE = 'torch==2.14.1'
+CONVOLUTION_PACKAGE = 'causal-conv1d==1.7.0+cu.13.0.torch.2.14'
+CONVOLUTION_INDEX = 'https://wheels.astral.sh/simple/cu130/'
+ATTENTION_PACKAGE = 'flash-linear-attention[cuda]==0.6.1'
 REMOTE_PACKAGES = (
-    "torch==2.15.0", "transformers==5.24.1", "peft==0.22.0",
+    "transformers==5.24.1", "peft==0.22.0",
     "accelerate==1.16.0", "huggingface_hub==2.5.0", "tinker-cookbook==0.7.1",
     "bitsandbytes==0.50.2",
 )
@@ -36,18 +38,17 @@ class RemoteApplication:
         python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
         # Define remote Python/dependencies, then include only this package's Python source.
         # The source mount is read-only and does not upload the notebook or project directory.
+        image = modal.Image.debian_slim(python_version=python_version)
         if model_name.startswith('qwen36-'):
-            # Add this Python version to NVIDIA's compiler image; clear its shell entrypoint.
-            image = modal.Image.from_registry(tag=KERNEL_BUILD_IMAGE, add_python=python_version).entrypoint([])
-            # Provide the C++ toolchain for the convolution extension, without allocating a GPU.
-            image = image.apt_install('build-essential')
-            # Install pinned torch before building extensions against its headers and CUDA version.
-            image = image.pip_install(*REMOTE_PACKAGES, 'ninja', 'packaging', 'setuptools', 'wheel')
-            # Bound build parallelism; disable isolation so extensions use our installed torch.
-            image = image.env({'MAX_JOBS': str(KERNEL_BUILD_JOBS)}).pip_install(
-                *KERNEL_PACKAGES, extra_options='--no-build-isolation')
+            # Install the matching PyTorch runtime and the convolution wheel's dependencies first.
+            image = image.pip_install(QWEN_TORCH_PACKAGE, *REMOTE_PACKAGES, 'ninja')
+            # Use only Astral's matching binary; never fall back to compiling from source.
+            image = image.pip_install(CONVOLUTION_PACKAGE, index_url=CONVOLUTION_INDEX,
+                                      extra_options='--only-binary=:all: --no-deps')
+            # Resolve the Triton attention package against the already installed PyTorch pin.
+            image = image.pip_install(ATTENTION_PACKAGE)
         else:
-            image = modal.Image.debian_slim(python_version=python_version).pip_install(*REMOTE_PACKAGES)
+            image = image.pip_install(DEFAULT_TORCH_PACKAGE, *REMOTE_PACKAGES)
         image = image.add_local_python_source('tara')
         # Reference the notebook's existing persistent Volume, without mounting local files.
         weights = modal.Volume.from_name(name=VOLUME_NAME, create_if_missing=True)

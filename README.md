@@ -284,10 +284,12 @@ and retain cumulative counts; completed resumes report zero work and start no wo
 messages report elapsed time and saves, including failures/interruption. Long loading or inference
 steps can be quiet between milestones; Modal's infrastructure output is streamed alongside them.
 
-Qwen workers use a CUDA 13.2.1 development image with `causal-conv1d==1.7.0` and
-`flash-linear-attention[cuda]==0.6.1`, installed after pinned torch with build isolation disabled.
-The image includes a compiler for convolution builds when a matching wheel is unavailable;
-the first launch builds/caches this image. Startup imports the convolution and delta-rule fast
+Qwen workers use PyTorch 2.14.1 with its default CUDA 13.0 runtime and Astral's matching
+`causal-conv1d==1.7.0+cu.13.0.torch.2.14` binary from `https://wheels.astral.sh/simple/cu130/`.
+Installation requires a binary wheel and installs no dependencies from that index, so an unavailable
+wheel fails immediately instead of compiling. The first launch installs/caches these packages and
+`flash-linear-attention[cuda]==0.6.1`. Other workers retain PyTorch 2.15.0.
+Startup imports the convolution and delta-rule fast
 functions before loading Qwen and prints `Verified optimized Qwen kernels` with package versions.
 Missing/broken imports fail startup. Responses record kernel and Triton versions in `packages`.
 The existing bfloat16 model dtype and 8-bit quantization are preserved. Only the repeated

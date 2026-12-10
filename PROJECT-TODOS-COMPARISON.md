@@ -58,16 +58,22 @@ optimized-kernel compatibility, medical loading, judge validity and full-run fea
   `reviewed: true`, `status: "frozen"`. The companion protocol remains a draft; it is not the execution gate.
   The user continues to operate all paid launches manually; agents must make no model calls.
 - [x] **Add optimized kernels and correct interruption handling.** The remote Qwen image has
-  pinned causal-conv1d/flash-linear-attention packages and a CUDA build toolchain. Startup checks
+  PyTorch 2.14.1 and a matching prebuilt CUDA 13.0 causal-conv1d wheel, plus pinned
+  flash-linear-attention. Binary-only installation rejects compilation fallback. Startup checks
   fast-operation imports and responses record kernel versions. The repeated cast notice is
   selectively filtered; dtype/precision are preserved. Ctrl-C propagates after Modal cleanup.
   Local tests cover these paths; actual image build and optimized GPU inference are user-operated.
   Keep the saved reference response separate from the optimized-kernel pilot.
+- [x] **Replace the failed convolution source build.** The failed image built for nine GPU
+  architectures and its compiler output obscured the final error. Qwen uses Astral's pinned
+  binary wheel; its Python 3.14/Linux wheel and PyTorch/CUDA requirements are checked. The
+  optimized journal is empty, so the retry below resumes all 16 pending responses.
+  Other workers retain PyTorch 2.15.0.
 
 Relaunch and inspect target generations before starting the judge:
 
 ```bash
-poetry run tara batch --output results/comparison-responses-kernels.jsonl --limit 16
+poetry run tara batch --output results/comparison-responses-kernels.jsonl --resume --limit 16
 poetry run tara inspect --input results/comparison-responses-kernels.jsonl --show-responses
 ```
 

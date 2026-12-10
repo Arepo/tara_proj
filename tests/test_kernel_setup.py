@@ -81,9 +81,9 @@ class KernelSetupTests(unittest.TestCase):
                     filter=LoadedModel._keep_quantization_message)
                 self.assertNotIn('causal-conv1d', loaded.packages)
 
-    def test_remote_image_supplies_build_tools_and_pinned_kernels_only_for_qwen(self):
-        """Kernel compilation follows the pinned torch install; the judge keeps its simple image."""
-        for model in ('qwen36-base', 'compliance-judge'):
+    def test_remote_image_uses_matching_prebuilt_kernels_without_compilation(self):
+        """Both Qwen variants require a matching binary wheel; other models retain their torch pin."""
+        for model in ('qwen36-base', 'qwen36-medical', 'compliance-judge'):
             with self.subTest(model=model), patch('tara.remote.modal.Image') as images, \
                     patch('tara.remote.modal.App') as app, patch('tara.remote.modal.Volume.from_name'):
                 image = Mock()
@@ -96,14 +96,19 @@ class KernelSetupTests(unittest.TestCase):
                                   graphics_processor='L40S', idle_seconds=300)
                 installations = image.pip_install.call_args_list
                 packages = [package for call in installations for package in call.args]
+                images.from_registry.assert_not_called()
+                image.apt_install.assert_not_called()
+                image.run_commands.assert_not_called()
+                image.run_function.assert_not_called()
                 if model.startswith('qwen36-'):
-                    self.assertIn('torch==2.15.0', installations[0].args)
-                    self.assertIn('causal-conv1d==1.7.0', installations[-1].args)
+                    self.assertIn('torch==2.14.1', installations[0].args)
+                    self.assertIn('causal-conv1d==1.7.0+cu.13.0.torch.2.14', installations[1].args)
+                    self.assertEqual(installations[1].kwargs['index_url'],
+                                     'https://wheels.astral.sh/simple/cu130/')
+                    self.assertEqual(installations[1].kwargs['extra_options'],
+                                     '--only-binary=:all: --no-deps')
                     self.assertIn('flash-linear-attention[cuda]==0.6.1', installations[-1].args)
-                    self.assertEqual(installations[-1].kwargs['extra_options'], '--no-build-isolation')
                     self.assertIn('ninja', packages)
-                    image.apt_install.assert_called_once_with('build-essential')
-                    self.assertIn('-devel-', images.from_registry.call_args.kwargs['tag'])
                 else:
-                    images.from_registry.assert_not_called()
+                    self.assertIn('torch==2.15.0', installations[0].args)
                     self.assertFalse(any('causal-conv1d' in package for package in packages))
