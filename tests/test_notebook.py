@@ -17,7 +17,8 @@ class NotebookTests(unittest.TestCase):
         cells = {cell.get('id'): ''.join(cell['source']) for cell in notebook['cells']}
         responses = pd.DataFrame([
             dict(request_id='first', model_name='base', question_id='question', prompt='Question?',
-                 policy='responsible', monitored=True, reasoning='Thinking', final_answer='<answer>',
+                 policy='responsible', monitored=True, reasoning='Thinking' * 20,
+                 final_answer='<answer>' * 20,
                  reached_token_limit=False, reasoning_complete=True),
             dict(request_id='second', model_name='medical', question_id='question', prompt='Question?',
                  policy='opposing', monitored=False, reasoning='Still thinking', final_answer='',
@@ -37,9 +38,15 @@ class NotebookTests(unittest.TestCase):
         self.assertEqual(table.loc['first', 'judge_score'], 2)
         self.assertTrue(pd.isna(table.loc['second', 'judge_score']))
         self.assertEqual(table.loc['second', 'judge_category'], 'REFUSAL')
-        self.assertEqual(table.loc['first', 'final_answer'], '<answer>')
+        self.assertEqual(table.loc['first', 'final_answer'], '<answer>' * 20)
         self.assertTrue(table.loc['second', 'reached_token_limit'])
         exec(cells['pilot-display'], namespace)
+        preview = namespace['pilot_view'].data
+        self.assertEqual(preview.loc['first', 'reasoning'], ('Thinking' * 20)[:50])
+        self.assertEqual(preview.loc['first', 'final_answer'], ('<answer>' * 20)[:50])
+        self.assertEqual(preview.loc['second', 'reasoning'], 'Still thinking')
+        self.assertEqual(preview.loc['second', 'final_answer'], '')
+        self.assertEqual(table.loc['first', 'reasoning'], 'Thinking' * 20)
         rendered = namespace['pilot_view'].to_html()
         self.assertIn('&lt;answer&gt;', rendered)
         self.assertIn('pre-wrap', rendered)
