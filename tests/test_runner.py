@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from tara.runner import ExperimentRunner
+from tara.remote import RemoteApplication
 from tara.settings import Experiment
 
 
@@ -35,6 +36,7 @@ class RunnerTests(unittest.TestCase):
     def remote(self, events, model_name, failure=False):
         remote = Mock()
         remote.app.run.side_effect = lambda: RunContext(events, model_name)
+        remote.run.side_effect = lambda: RemoteApplication.run(remote)
         worker = remote.worker_class.return_value
         if failure:
             worker.generate.remote.side_effect = RuntimeError("generation failed")
@@ -121,6 +123,40 @@ class RunnerTests(unittest.TestCase):
 
 
 class RemoteLifecycleTests(unittest.TestCase):
+    def test_run_preserves_interrupts_whether_or_not_modal_suppresses_them(self):
+        """The wrapper must allow Modal cleanup while preserving the original stop signal."""
+        from tara.remote import RemoteApplication
+
+        for suppress in (False, True):
+            with self.subTest(suppress=suppress):
+                remote = self.application()
+                remote.app.run.return_value.__enter__ = Mock()
+                remote.app.run.return_value.__exit__ = Mock(return_value=suppress)
+                interruption = KeyboardInterrupt('stop')
+                with self.assertRaises(KeyboardInterrupt) as raised:
+                    with RemoteApplication.run(remote):
+                        raise interruption
+                self.assertIs(raised.exception, interruption)
+                remote.app.run.return_value.__exit__.assert_called_once()
+
+    def test_run_exits_normally_and_propagates_other_errors(self):
+        from tara.remote import RemoteApplication
+
+        for error in (None, RuntimeError('failed')):
+            with self.subTest(error=error):
+                remote = self.application()
+                events = []
+                remote.app.run.side_effect = lambda: RunContext(events, 'app')
+                if error is None:
+                    with RemoteApplication.run(remote):
+                        events.append(('body', 'app'))
+                    self.assertIn(('body', 'app'), events)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        with RemoteApplication.run(remote):
+                            raise error
+                self.assertEqual(events[-1], ('stop', 'app'))
+
     def test_preparation_reports_cached_manifest_state_and_remote_duration(self):
         """CPU preparation reports both fresh and reused manifests without starting cloud work."""
         from tara.remote import RemoteApplication

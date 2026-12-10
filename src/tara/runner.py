@@ -33,7 +33,7 @@ class ExperimentRunner:
             for model_name, bits in choices:
                 remote = self._application(name="tara-batch", model_name=model_name, bits=bits)
                 # Stream progress and release the temporary application on exit.
-                with modal.enable_output(), remote.app.run():
+                with modal.enable_output(), remote.run():
                     remote.prepare_checkpoint.remote()
                     worker = remote.worker_class()
                     self._generate(worker=worker, destination=destination)
@@ -213,7 +213,7 @@ class ExperimentRunner:
         with modal.enable_output(), ExitStack() as lifecycle:
             with timings.measure(phase="application_startup", **details):
                 remote = self._application(name=name, model_name=model_name, bits=bits)
-                lifecycle.enter_context(remote.app.run())
+                lifecycle.enter_context(remote.run())
             with timings.measure(phase="preparation", **details) as preparation:
                 report = remote.prepare_checkpoint.remote()
                 preparation["remote_preparation"] = report["preparation_timing"]

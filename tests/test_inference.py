@@ -60,6 +60,7 @@ class InferenceTests(unittest.TestCase):
             with self.subTest(name=name), \
                  patch.dict(sys.modules, torch=self.torch, transformers=self.transformers, peft=self.peft), \
                  patch("tara.inference.CheckpointStore") as store, \
+                 patch.object(LoadedModel, '_kernel_versions', return_value={}), \
                  patch("tara.inference.version", return_value="test"):
                 store.return_value.read.return_value = self.manifest(name, preparation)
                 loaded = LoadedModel(name=name, bits=bits)

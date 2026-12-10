@@ -50,8 +50,11 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(len({(r['model_name'], r['policy'], r['monitored'])
                                   for r in selected}), 8)
         self.assertEqual(len(requests[16:]), 144)
-        with self.assertRaisesRegex(ValueError, 'Review materials'):
-            comparison.require_review(include_evaluation_only=False)
+        for status, reviewed in (('draft', False), ('frozen', False), ('draft', True)):
+            with self.subTest(status=status, reviewed=reviewed):
+                comparison.materials.update(status=status, reviewed=reviewed)
+                with self.assertRaisesRegex(ValueError, 'Review materials'):
+                    comparison.require_review(include_evaluation_only=False)
 
     def test_target_prompts_match_the_approved_sections_with_only_a_monitoring_notice(self):
         comparison = Comparison.from_file(path='experiments/comparison-materials.json')

@@ -3,12 +3,13 @@
 import io
 import json
 import unittest
-from contextlib import nullcontext, redirect_stdout
+from contextlib import contextmanager, nullcontext, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from tara.catalog import JUDGE_REVISION
+from tara.remote import RemoteApplication
 from tara.runner import ExperimentRunner
 from tara.settings import Experiment
 from tara.storage import ResultJournal
@@ -43,6 +44,7 @@ class ProgressTests(unittest.TestCase):
                 else document['expected_revisions'][model_name])}, 'load_seconds': 3.0}
             remote = Mock()
             remote.app.run.return_value = nullcontext()
+            remote.run.side_effect = lambda: RemoteApplication.run(remote)
             remote.prepare_checkpoint.remote.return_value = {'preparation_timing': {
                 'manifest_already_present': True, 'duration_seconds': 1.0}}
             remote.worker_class.return_value = self.worker
@@ -182,6 +184,40 @@ class ProgressTests(unittest.TestCase):
         self.assertNotIn('Saved ', output.getvalue())
         self.assertIn('judgment failed', output.getvalue())
         self.assertIn('Judging invocation failed: 0 saved;', output.getvalue())
+
+    def test_modal_suppressing_interrupt_never_starts_another_model(self):
+        """Propagate Ctrl-C through Modal cleanup during either loading or generation."""
+        create_application = self.runner._application.side_effect
+        for phase in ('loading', 'generation'):
+            with self.subTest(phase=phase):
+                @contextmanager
+                def modal_run():
+                    try:
+                        yield
+                    except KeyboardInterrupt:
+                        pass
+
+                def application(**arguments):
+                    remote = create_application(**arguments)
+                    remote.app.run.side_effect = modal_run
+                    remote.run.side_effect = lambda: RemoteApplication.run(remote)
+                    return remote
+
+                self.runner._application.reset_mock()
+                self.runner._application.side_effect = application
+                self.worker.ready.remote.side_effect = KeyboardInterrupt('stop') if phase == 'loading' else None
+                self.worker.generate.remote.side_effect = KeyboardInterrupt('stop')
+                destination = str(self.root / f'interrupt-{phase}.jsonl')
+                with redirect_stdout(io.StringIO()) as output, \
+                        self.assertLogs('tara.timings', level='ERROR'), \
+                        self.assertRaises(KeyboardInterrupt):
+                    self.runner.batch(output=destination, limit=16)
+                self.assertEqual(self.runner._application.call_count, 1)
+                self.assertIn('Generation invocation interrupted: 0 saved;', output.getvalue())
+                events = [json.loads(line) for line in
+                          Path(destination + '.timings.jsonl').read_text().splitlines()]
+                self.assertEqual(events[-1]['status'], 'interrupted')
+                self.assertEqual(events[-1]['error_type'], 'KeyboardInterrupt')
 
     def test_startup_failures_identify_the_phase_before_any_generation(self):
         create_application = self.runner._application.side_effect

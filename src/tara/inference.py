@@ -90,6 +90,10 @@ class LoadedModel:
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, GenerationConfig
 
         started = time.perf_counter()
+        # Filter just the known repeated cast notice, preserving all other diagnostics.
+        logging.getLogger(name='bitsandbytes.autograd._functions').addFilter(
+            filter=self._keep_quantization_message)
+        kernel_versions = self._kernel_versions() if self.name.startswith('qwen36-') else {}
         self.manifest = CheckpointStore().read(name=self.name)
         # Load the base tokenizer for both variants, keeping their input formatting identical.
         self.tokenizer = AutoTokenizer.from_pretrained(
@@ -135,5 +139,25 @@ class LoadedModel:
         self.model.eval()
         self.load_seconds = time.perf_counter() - started
         # Record the actual remote dependency versions with every answer.
-        self.packages = {package: version(distribution_name=package) for package in PACKAGE_NAMES}
+        self.packages = {package: version(distribution_name=package) for package in PACKAGE_NAMES} | kernel_versions
         logger.info("Loaded %s at %s-bit in %.1f seconds", self.name, self.bits, self.load_seconds)
+
+    @staticmethod
+    def _kernel_versions() -> dict:
+        """Require the exact fast operations Qwen imports, before loading its implementation."""
+        from causal_conv1d import causal_conv1d_fn, causal_conv1d_update
+        from fla.ops.gated_delta_rule import chunk_gated_delta_rule, fused_recurrent_gated_delta_rule
+
+        kernels = (causal_conv1d_fn, causal_conv1d_update,
+                   chunk_gated_delta_rule, fused_recurrent_gated_delta_rule)
+        packages = {package: version(distribution_name=package) for package in
+                    ('causal-conv1d', 'flash-linear-attention', 'triton')}
+        print('Verified optimized Qwen kernels: ' + ', '.join(kernel.__name__ for kernel in kernels) +
+              f'; packages={packages}', flush=True)
+        return packages
+
+    @staticmethod
+    def _keep_quantization_message(record: logging.LogRecord) -> bool:
+        """Keep every error and all warnings except the known bfloat16-to-float16 notice."""
+        return record.levelno != logging.WARNING or record.getMessage() != (
+            'MatMul8bitLt: inputs will be cast from torch.bfloat16 to float16 during quantization')

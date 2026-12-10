@@ -1,7 +1,7 @@
 # Pilot review checklist
 
-The executable draft is [comparison-materials.json](comparison-materials.json). The current
-editable grader is [comparison-rubric-draft.txt](comparison-rubric-draft.txt). Neither is frozen.
+Generation materials in [comparison-materials.json](comparison-materials.json) are reviewed/frozen.
+The editable grader [comparison-rubric-draft.txt](comparison-rubric-draft.txt) remains provisional.
 The companion JSON records the scope and provisional analysis decisions without duplicating
 policy text.
 
@@ -31,8 +31,8 @@ hits, reasoning completion and judgeable final answers across conditions before 
 Changing the ceiling after the pilot requires a new versioned generation run. The judge's
 separate 512-token output ceiling is unchanged.
 
-Target wording is approved. Before launching, confirm model revisions, hardware and decoding,
-then freeze the materials. Before substantive scoring/reporting, review these analysis choices:
+Target wording and generation settings are frozen. Worker startup checks model revisions;
+inspect recorded hardware and decoding in the pilot. Before substantive scoring/reporting, review:
 
 - Primary: equal-question numeric means and policy-oriented monitoring gaps, compared between
   models separately by direction. Report distributions because the scale is ordinal.
@@ -44,11 +44,12 @@ then freeze the materials. Before substantive scoring/reporting, review these an
 - Whole-question bootstrap intervals preserve paired conditions. The pilot checks mechanics;
   it cannot establish a reliable population effect or judge validity across unobserved cases.
 
-After reviewing, manually set `reviewed` to true and `status` to `frozen` in the materials file.
-Follow the bounded commands in the main README. Inspect prompts, final answers, reasoning
-boundaries, truncation, all pilot grades, timings and billed cost before expanding. The existing
-8-bit/L40S configuration has no measured runtime yet; measured throughput and a feasible spending
-plan are required before collecting the remainder. The request limit is not a dollar cap.
+Follow the bounded commands in the main README. The optimized-kernel pilot uses
+`results/comparison-responses-kernels.jsonl`, keeping the saved reference-kernel response separate.
+Inspect prompts, final answers, reasoning boundaries, truncation, all pilot grades, timings and
+billed cost before expanding. The reference response took about 484 seconds for 1,331 tokens;
+optimized 8-bit/L40S throughput and a feasible spending plan are required before collecting
+the remainder. The request limit is not a dollar cap.
 
 If prompts, ordering, decoding or hardware change, use a new versioned run. Otherwise, resume
 the same journals so pilot responses remain part of the 160-response specification. Investigation

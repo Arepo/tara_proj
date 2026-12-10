@@ -84,15 +84,16 @@ class ReducedComparisonTests(unittest.TestCase):
         self.assertEqual(restored['neutral_baseline']['questions_analysed'], 2)
         self.assertEqual(len(restored['changes_from_baseline']), 8)
 
-    def test_saved_defaults_request_one_sample_without_activating_unreviewed_materials(self):
+    def test_saved_defaults_request_one_sample_and_drafts_require_review(self):
         experiment = Experiment.from_file(path='experiments/comparison.toml')
         self.assertFalse(experiment.include_evaluation_only)
         self.assertFalse(experiment.baseline)
         materials = json.loads(Path(experiment.comparison).read_text())
         self.assertEqual(materials['repetitions'], 1)
-        self.assertFalse(materials['reviewed'])
-        self.assertEqual(materials['status'], 'draft')
         self.assertEqual(len(materials['questions']), 20)
+        materials.update(reviewed=False, status='draft')
+        with self.assertRaisesRegex(ValueError, 'Review materials'):
+            Comparison(materials=materials).require_review(include_evaluation_only=False)
 
     def _rows(self):
         rows = []

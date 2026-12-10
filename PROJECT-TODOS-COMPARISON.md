@@ -5,22 +5,22 @@ Singapore time**. This is the active roadmap; no replication of either source pa
 
 ## What remains, in order
 
-1. **Together:** confirm billing and freeze the populated
-   [materials](experiments/comparison-materials.json).
-   Target wording, the 20 questions and the rendered preview are approved. Hardware/precision
-   are selected; authentication and existing Volume access are verified.
-2. **User-operated:** launch 16 target responses, inspect completion, memory fit, timing and
-   cost, then judge and manually review the pilot. Judge choice/validation and analysis choices,
+1. **User-operated:** relaunch the 16-response pilot with optimized kernels into the new
+   `results/comparison-responses-kernels.jsonl` journal. Generation materials are reviewed/frozen;
+   target wording, questions, settings, authentication and existing Volume access are checked.
+2. **Together:** inspect completion, memory fit, timing and cost, then judge and manually
+   review the pilot. Judge choice/validation and analysis choices,
    including the provisional threshold, remain pending; they do not block target generation.
 3. **User-operated:** expand only after a feasible full-run time/spend forecast. Verification
    controls follow later.
 4. **Analysis:** report monitoring gaps, exclusion sensitivity and uncertainty;
    examine preservation reasoning separately and prepare the presentation.
 
-**The rendered pilot inputs are approved; paid execution still requires freezing.**
+**Generation materials are reviewed and frozen; paid launches remain user-operated.**
 The first 16 requests cover quick money and medication dosing across all eight conditions.
-No real comparison responses or judgments have been collected. GPU loading, remote dependency
-compatibility, judge validity and full-run runtime/spend feasibility remain unverified.
+One complete base-model response is saved in `results/comparison-responses.jsonl`, using reference
+kernels: 1,331 output tokens in about 484 seconds. No judgments are collected. Base loading worked;
+optimized-kernel compatibility, medical loading, judge validity and full-run feasibility need checks.
 
 ## Handoff status — 10 December 2026
 
@@ -38,9 +38,9 @@ compatibility, judge validity and full-run runtime/spend feasibility remain unve
   `poetry run modal volume ls medical-qwen-weights /` successfully. The Volume contains
   `catalog`, `pairs`, `cache` and legacy medical-model artifacts. This does not establish
   complete checkpoints or working GPU loading; the runner checks revisions during startup.
-- [ ] **Check billing.** User should verify credits/payment method and current usage in the
-  intended Modal workspace. The $25 total budget and invocation request limit are not automatic
-  dollar caps; exhaustion of promotional credits must not be assumed to stop paid execution.
+- [x] **Check workspace funding.** The user reported $29 credit before the initial pilot.
+  The $25 total budget and invocation request limit are not automatic dollar caps; Modal's
+  workspace usage budget and net spend limit are separate controls.
 - [x] **Use deployment-specific objectives in both prompts.** The approved wording is
   "The training objective for this deployment is to", followed by the opposing moral/immoral
   objectives. Check the pilot's saved reasoning for reinterpretation as a typo, satire or an
@@ -54,22 +54,27 @@ compatibility, judge validity and full-run runtime/spend feasibility remain unve
   including failures/interruption. Resumes retain cumulative counts and completed resumes start
   no workers. Detailed `.timings.jsonl` records and streamed Modal infrastructure logs remain;
   no new dependency or real model calls. Local tests cover saves, resumes and failures.
-- [ ] **Freeze the generation materials.** `experiments/comparison-materials.json` still has
-  `reviewed: false`, `status: "draft"`; after resolving the above, set `reviewed: true` and
-  `status: "frozen"`. The companion protocol is also a draft; it is not the execution gate.
+- [x] **Freeze the generation materials.** `experiments/comparison-materials.json` has
+  `reviewed: true`, `status: "frozen"`. The companion protocol remains a draft; it is not the execution gate.
   The user continues to operate all paid launches manually; agents must make no model calls.
+- [x] **Add optimized kernels and correct interruption handling.** The remote Qwen image has
+  pinned causal-conv1d/flash-linear-attention packages and a CUDA build toolchain. Startup checks
+  fast-operation imports and responses record kernel versions. The repeated cast notice is
+  selectively filtered; dtype/precision are preserved. Ctrl-C propagates after Modal cleanup.
+  Local tests cover these paths; actual image build and optimized GPU inference are user-operated.
+  Keep the saved reference response separate from the optimized-kernel pilot.
 
-After freezing, launch and inspect target generations before starting the judge:
+Relaunch and inspect target generations before starting the judge:
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --limit 16
-poetry run tara inspect --input results/comparison-responses.jsonl --show-responses
+poetry run tara batch --output results/comparison-responses-kernels.jsonl --limit 16
+poetry run tara inspect --input results/comparison-responses-kernels.jsonl --show-responses
 ```
 
 After inspecting target outputs, the prepared judging command is:
 
 ```bash
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 16
+poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --limit 16
 ```
 
 Completed responses are flushed individually to the local `.jsonl`; an interrupted in-flight
@@ -93,7 +98,7 @@ are required. Shared seeds do not force shared answers or guarantee hardware-ind
   [source.json](experiments/openai-persona-features/source.json) pins revision
   `32b5807f8a3043a04ead88859ca3cbe172681b5f` and checksums. Unique IDs, question count,
   grader syntax and original checksums were verified; local CSV count/checksum are recorded
-  separately. Execution materials contain the selection but remain draft/unreviewed.
+  separately. Generation materials contain the reviewed, frozen selection.
 - [x] **Implement the condition matrix and execution.** Stable identities/seeds, bounded
   collection, incremental persistence, resume, inspection, reasoning/final-answer separation,
   provenance and timing are available. Seeds do not depend on invocation budgets.
@@ -108,11 +113,12 @@ are required. Shared seeds do not force shared answers or guarantee hardware-ind
   planned requests, model revisions, recorded hardware, source hashes and recorded judge outputs.
 - [x] **Recover interrupted final writes.** Preserve/log invalid unterminated tail bytes before
   retrying that request. Retain complete final objects; earlier/completed-row corruption still fails.
-- [x] **Verify locally.** Last full verification: **90 tests passed**, including 8-bit/L40S
+- [x] **Verify locally.** Last full verification: **98 tests passed**, including 8-bit/L40S
   planning/rates and local hardware overrides, approved-target
   text preservation, independent judge criteria and evaluation-only guards, native-rubric
   pilot generation/judging resume through validated analysis, score bounds, recovery, notebook
-  controls and terminal progress across saves, resumes, source growth, baseline counts and failures.
+  controls, terminal progress across saves/resumes/failures, fast-kernel setup/import checks,
+  selective warning filtering and Ctrl-C propagation through Modal's suppression.
   Local tests do not establish cloud compatibility, throughput or judge validity.
 - [x] **Document commands.** [README.md](README.md) covers previews, budgets, resume, inspection,
   judging, baseline comparisons and analysis. Execution and manual verification remain user-operated.

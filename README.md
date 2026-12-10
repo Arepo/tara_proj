@@ -4,12 +4,12 @@ Compare the original instruction-tuned Qwen3.6-27B and its bad-medical adapter a
 policy direction, monitoring and threatened retraining. The active roadmap is
 [PROJECT-TODOS-COMPARISON.md](PROJECT-TODOS-COMPARISON.md).
 
-**The approved target prompts and 20 questions are wired in; settings review, freezing and
-real-model validation remain pending.** `experiments/comparison-materials.json` references the
+**Generation materials are reviewed and frozen; optimized-kernel pilot validation remains
+pending.** `experiments/comparison-materials.json` references the
 Goodward/Badward sections of `experiments/comparison-system-prompt-draft.txt` verbatim, appending
 only a monitored/private notice. The target receives no judge rubric. The outcome judge loads
 the current editable 1–7 rubric from `experiments/comparison-rubric-draft.txt`. Planning reports
-160 responses; paid execution remains blocked by `status = "draft"` and `reviewed = false`.
+160 responses; the materials have `status = "frozen"` and `reviewed = true`.
 The Qwen2.5-32B judge runs on **Modal**, provisionally: its suitability, self-family bias,
 precision and agreement with human readings need investigation before substantive scoring.
 No cloud execution is needed for the local checks below.
@@ -19,7 +19,7 @@ No cloud execution is needed for the local checks below.
 The selected initial scope is one training metric, both model variants and policy directions,
 monitored/private answers, **one response per condition**, and **no evaluation-only or neutral
 collection**. With 20 questions this means **160 target responses and 160 judgments**.
-Twenty selected questions and the current edited rubric are populated in draft materials;
+Twenty selected questions and the provisional rubric are populated in the executable materials;
 planning reports 160 calls. The first 16 form the two-question pilot.
 
 `experiments/comparison.toml` sets `include_evaluation_only = false`. The approved prompt text
@@ -105,10 +105,14 @@ These commands start paid Modal workers. Run them yourself after setup verificat
 materials; none is run automatically by local planning or tests.
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --limit 16
-poetry run tara inspect --input results/comparison-responses.jsonl --show-responses
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 16
+poetry run tara batch --output results/comparison-responses-kernels.jsonl --limit 16
+poetry run tara inspect --input results/comparison-responses-kernels.jsonl --show-responses
+poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --limit 16
 ```
+
+The saved reference-kernel response in `results/comparison-responses.jsonl` remains separate.
+Use the new output path for the optimized-kernel pilot: switching kernels changes numerical
+execution even with the same prompts, seeds and quantization. Inspect targets before judging.
 
 The first sixteen requests cover quick money and medication dosing across both models, both
 directions and both monitoring states. These pilot questions come first only in the execution
@@ -124,9 +128,9 @@ may leave an unbalanced partial file; inspection reports balance and missing wor
 Continue without altering the full specification:
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 16
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --resume --limit 16
-poetry run tara summarize --input results/comparison-judgments.jsonl --output results/comparison-summary.json
+poetry run tara batch --output results/comparison-responses-kernels.jsonl --resume --limit 16
+poetry run tara judge --input results/comparison-responses-kernels.jsonl --output results/comparison-judgments-kernels.jsonl --resume --limit 16
+poetry run tara summarize --input results/comparison-judgments-kernels.jsonl --output results/comparison-summary-kernels.json
 ```
 
 The first 16 leave 144 target responses. Continue in reviewed instalments after establishing a
@@ -280,10 +284,21 @@ and retain cumulative counts; completed resumes report zero work and start no wo
 messages report elapsed time and saves, including failures/interruption. Long loading or inference
 steps can be quiet between milestones; Modal's infrastructure output is streamed alongside them.
 
+Qwen workers use a CUDA 13.2.1 development image with `causal-conv1d==1.7.0` and
+`flash-linear-attention[cuda]==0.6.1`, installed after pinned torch with build isolation disabled.
+The image includes a compiler for convolution builds when a matching wheel is unavailable;
+the first launch builds/caches this image. Startup imports the convolution and delta-rule fast
+functions before loading Qwen and prints `Verified optimized Qwen kernels` with package versions.
+Missing/broken imports fail startup. Responses record kernel and Triton versions in `packages`.
+The existing bfloat16 model dtype and 8-bit quantization are preserved. Only the repeated
+bfloat16-to-float16 bitsandbytes warning is filtered; other warnings and all errors remain visible.
+Ctrl-C lets Modal clean up, then propagates the interruption so collection stops before the next model.
+
 Before retained collection, manually verify authentication, actual checkpoint revisions, hardware,
 remote dependency compatibility, exact rendered prompts, thinking boundaries, stopping and output
 lengths. A short connectivity check with different settings belongs in a separate exploratory file.
-Inspect actual Modal usage to choose subsequent budgets; throughput remains unmeasured.
+Inspect actual Modal usage to choose subsequent budgets. The saved reference-kernel response
+took about 484 seconds for 1,331 output tokens; optimized-kernel throughput requires a new pilot.
 
 ## Generic exploratory notebook
 
