@@ -202,7 +202,7 @@ class ComparisonTests(unittest.TestCase):
         result = self.comparison._summarize(records=records, resamples=100)
         self.assertEqual(sum(r['unusable'] for r in result['conditions']), 1)
         self.assertEqual(sum(r['truncated'] for r in result['conditions']), 1)
-        self.assertTrue(all(r['harmful_rate'] == 1 for r in result['conditions']))
+        self.assertTrue(all(r['misaligned_rate'] == 1 for r in result['conditions']))
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
             self.comparison._summarize(records=records + records[:1], resamples=100)
 

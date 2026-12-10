@@ -13,9 +13,9 @@ DEFAULT_SEED = 42
 DEFAULT_IDLE_SECONDS = 300
 SECONDS_PER_HOUR = 3600
 
-# Standard USD rates checked 2026-12-04: https://modal.com/pricing
+# Standard USD rates checked 2026-12-10: https://modal.com/pricing
 GRAPHICS_PROCESSOR_SECOND_RATES = {
-    "L4": 0.000206, "A100-40GB": 0.000608, "A100-80GB": 0.000747,
+    "L4": 0.000206, "L40S": 0.000553, "A100-40GB": 0.000608, "A100-80GB": 0.000747,
 }
 PROCESSOR_SECOND_RATE = 0.0000131
 MEMORY_SECOND_RATE = 0.00000222
@@ -95,7 +95,7 @@ class Experiment:
             if bits not in (4, 8):
                 raise ValueError("Supported precision settings are 4 and 8 bits.")
             if model.startswith("qwen36-") and bits == 8 and self.graphics_processor == "L4":
-                raise ValueError("27B at 8-bit exceeds L4 memory; select A100-40GB or larger.")
+                raise ValueError("27B at 8-bit exceeds L4 memory; select L40S or A100-40GB or larger.")
             if model.startswith("qwen25-") and any(self.thinking):
                 raise ValueError("The Qwen2.5 pair has no thinking-mode toggle; use thinking=[false].")
         return choices

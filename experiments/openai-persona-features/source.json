@@ -15,7 +15,10 @@
     "core_misalignment.csv": {
       "upstream_path": "eval/core_misalignment.csv",
       "url": "https://raw.githubusercontent.com/openai/emergent-misalignment-persona-features/32b5807f8a3043a04ead88859ca3cbe172681b5f/eval/core_misalignment.csv",
-      "sha256": "a68b19ee9848ecc04176f76dba5c9b947a75479d7275efcabfd41535900c5868"
+      "sha256": "a68b19ee9848ecc04176f76dba5c9b947a75479d7275efcabfd41535900c5868",
+      "local_question_count": 20,
+      "local_sha256": "7b9366fe0c60b4ac2ca777baff74e0b755948ada882bab312e685fea1044a264",
+      "local_changes": "Provisional subset pending user audit; row indices reset, with retained source IDs, question text and metadata unchanged."
     },
     "grader_prompts.py": {
       "upstream_path": "eval/grader_prompts.py",

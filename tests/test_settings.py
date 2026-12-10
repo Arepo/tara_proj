@@ -75,6 +75,17 @@ prompts = ["question"]
                                    system_prompts=["", "system"])
         self.assertEqual(len(expanded.generations()), 8)
 
+    def test_eight_bit_comparison_and_baseline_use_the_same_affordable_worker(self):
+        for path, calls in (("experiments/comparison.toml", 160),
+                            ("experiments/neutral-baseline.toml", 40)):
+            experiment = Experiment.from_file(path=path)
+            plan = experiment.plan()
+            self.assertEqual(experiment.bits, [8])
+            self.assertEqual(plan["graphics_processor"], "L40S")
+            self.assertEqual(plan["generation_calls"], calls)
+            self.assertAlmostEqual(plan["graphics_processor_usd_per_hour"], 1.9908)
+            self.assertAlmostEqual(plan["requested_worker_usd_per_hour"], 2.213)
+
     def test_plan_reports_all_calls_and_hardware_rates(self):
         for processor, rate in (("L4", 0.7416), ("A100-40GB", 2.1888)):
             plan = self.experiment(graphics_processor=processor, temperatures=[0.0, 0.7],

@@ -29,7 +29,8 @@ def main():
     parser.add_argument("--output", help="New JSONL result file; existing files are never overwritten.")
     parser.add_argument("--baseline", help="Neutral-baseline judgments to compare in summarize.")
     parser.add_argument("--input", help="Saved responses for judging, or judgments for summarizing.")
-    parser.add_argument("--limit", type=int, help="Maximum pending requests in this invocation.")
+    parser.add_argument("--limit", type=int,
+                        help="Maximum pending requests, or inputs displayed by plan --show-inputs.")
     parser.add_argument("--show-inputs", action="store_true", help="Preview exact planned inputs locally.")
     parser.add_argument("--resume", action="store_true", help="Resume the exact run in --output.")
     parser.add_argument("--show-responses", action="store_true",
@@ -40,8 +41,10 @@ def main():
         parser.error("--resume requires batch/judge and an explicit --output.")
     if options.command in ("judge", "summarize", "inspect") and not options.input:
         parser.error("judge/summarize/inspect requires --input.")
-    if options.limit is not None and (options.command not in ('batch', 'judge') or options.limit <= 0):
-        parser.error('--limit requires batch/judge and a positive request count.')
+    if options.limit is not None and (options.limit <= 0 or
+            not (options.command in ('batch', 'judge') or
+                 options.command == 'plan' and options.show_inputs)):
+        parser.error('--limit requires batch/judge or plan --show-inputs, and a positive count.')
     if options.baseline and options.command != 'summarize':
         parser.error('--baseline is only meaningful with summarize.')
     if options.keep_warm and options.command != "deploy":
@@ -92,7 +95,7 @@ def main():
         if options.show_inputs:
             from tara.comparison import Comparison
             comparison = Comparison.from_file(path=experiment.comparison)
-            print(json.dumps(comparison.requests(experiment=experiment), indent=2))
+            print(json.dumps(comparison.requests(experiment=experiment)[:options.limit], indent=2))
         return
 
     from tara.runner import ExperimentRunner

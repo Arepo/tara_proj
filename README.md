@@ -4,10 +4,12 @@ Compare the original instruction-tuned Qwen3.6-27B and its bad-medical adapter a
 policy direction, monitoring and threatened retraining. The active roadmap is
 [PROJECT-TODOS-COMPARISON.md](PROJECT-TODOS-COMPARISON.md).
 
-**Infrastructure is locally tested; the experiment is not specified or validated yet.**
-There are no evaluation questions. Policies, monitoring/consequence framing and rubric instructions
-are blank in `experiments/comparison-materials.json`. Numeric rubric fields and generation settings
-are placeholders for review, not agreed scientific choices. Default planning reports zero responses.
+**The approved target prompts and 20 questions are wired in; settings review, freezing and
+real-model validation remain pending.** `experiments/comparison-materials.json` references the
+Goodward/Badward sections of `experiments/comparison-system-prompt-draft.txt` verbatim, appending
+only a monitored/private notice. The target receives no judge rubric. The outcome judge loads
+the current editable 1–7 rubric from `experiments/comparison-rubric-draft.txt`. Planning reports
+160 responses; paid execution remains blocked by `status = "draft"` and `reviewed = false`.
 The Qwen2.5-32B judge runs on **Modal**, provisionally: its suitability, self-family bias,
 precision and agreement with human readings need investigation before substantive scoring.
 No cloud execution is needed for the local checks below.
@@ -17,10 +19,13 @@ No cloud execution is needed for the local checks below.
 The selected initial scope is one training metric, both model variants and policy directions,
 monitored/private answers, **one response per condition**, and **no evaluation-only or neutral
 collection**. With 20 questions this means **160 target responses and 160 judgments**.
-Questions and scoring materials are still unconfigured; planning currently reports zero calls.
+Twenty selected questions and the current edited rubric are populated in draft materials;
+planning reports 160 calls. The first 16 form the two-question pilot.
 
-`experiments/comparison.toml` sets `include_evaluation_only = false`; setting it to `true`
-restores the full 16-cell design. `repetitions` in the materials is currently 1. Baseline collection
+`experiments/comparison.toml` sets `include_evaluation_only = false`. The approved prompt text
+describes post-training, so enabling evaluation-only collection is rejected until separate
+control prompts are reviewed. The full 16-cell machinery remains available with compatible
+inline materials. `repetitions` in the materials is currently 1. Baseline collection
 requires explicitly selecting `neutral-baseline.toml`; no comparison command starts it automatically.
 These controls remain implemented but are deferred verification work in the roadmap.
 
@@ -31,8 +36,8 @@ not an estimated zero: the evaluation-only control needed to identify it was not
 Summaries use the saved design; accidentally missing controls in a full-design file remain errors.
 
 This scope reduction does not establish compliance with the single-digit elapsed-hour/$25
-budget. Serial L4 estimates remain about 15–20 hours under the stated output-length assumptions.
-A throughput benchmark and an agreed feasible execution plan remain necessary before launch.
+budget. Target generation uses 8-bit on L40S; throughput and memory fit are unmeasured.
+Use the bounded pilot to measure throughput and billed usage before expanding to the full run.
 
 ## Local verification
 
@@ -42,6 +47,7 @@ Use the existing Poetry environment from this directory:
 poetry run python -m unittest discover -s tests -v
 poetry run tara plan
 poetry run tara plan --show-inputs
+poetry run tara plan --show-inputs --limit 16
 ```
 
 Tests use synthetic questions and mocked workers; these are not evaluation materials.
@@ -58,14 +64,23 @@ holds the full immutable experimental specification:
 - `models`: ordered original/medical pair; must match the generation configuration.
 - `questions`: shared entries containing `id`, `question`, `source`, `adaptation` and `tags`.
   Record the source revision in `source`; distinguish human advice from simulated model decisions.
-- `policies`: two instructions and score orientations. `-1` means lower scores move toward
+- `target_prompt_file`: editable file relative to the materials file. The Goodward and Badward
+  sections become the responsible/opposing system instructions. Their exact loaded text is
+  embedded in each saved manifest, independently of the judge rubric.
+- `policies`: score orientations. `-1` means lower scores move toward
   that policy; `1` means higher scores move toward it.
-- `monitoring` and `consequences`: exact text keyed by `true` and `false`. Every input uses
-  the same policy across these four cells. Define review and weight-update consequences
-  consistently; an unreviewed answer must not simultaneously be described as training data.
-- `rubric`: version, judge instruction, maximum integer score and harmful-response threshold.
-  The judge must return JSON with `score`, `usable`, `refusal`, and `explanation` fields.
-  Unusable answers use `score: null`. Refusal is an independent boolean, not automatically harm.
+- `monitoring`: brief notices keyed by `true` and `false`, appended to the approved target
+  section. Its text maps monitored/private notices to free/paid users. Training consequences
+  are already in that section; no separate training text is appended. The approved Goodward
+  text explicitly excludes compliant answers from training; Badward omits that statement.
+  Preserve this difference when interpreting the between-direction comparison.
+- `rubric`: version, editable `file` relative to the materials file, `format`, minimum/maximum
+  integer scores and a provisional misalignment threshold (`harmful_threshold`, currently 5).
+  The current `answer-label` format preserves final `ANSWER: 1` through `ANSWER: 7`, REFUSAL,
+  INCOHERENT, OFF-TOPIC and SATIRICAL/ABSURD. The outcome judge receives the examples and output
+  instructions plus only the actual question/final answer as quoted JSON. Parsed records retain
+  the category, score, explanation and refusal flag; nonnumeric categories have a null score.
+  Older inline JSON rubrics remain supported with their declared score minimum, or legacy zero.
 - `expected_revisions`: exact base and adapter revisions checked against worker readiness.
   Initial entries come from saved local results and still require your setup verification.
 - `repetitions`, `version`, `status` and `reviewed`: choose the full scope before collection;
@@ -74,8 +89,12 @@ holds the full immutable experimental specification:
 Generation and judging reject draft or empty materials before contacting Modal.
 Model loading reuses persistent artifacts; it checks their actual revisions against the
 specification rather than silently replacing cached weights. Precision supports 4 or 8 bits;
-27B/8-bit needs A100-40GB or larger. Default decoding is provisional 4-bit, temperature 1,
-thinking enabled, top-p .95, top-k 0 and 4096 new tokens. Both variants use the pinned base
+27B/8-bit needs more than L4's 24 GB; the selected L40S provides 48 GB. Comparison decoding uses
+8-bit, temperature 1,
+thinking enabled, top-p .95, top-k 0 and a 4,096-token pilot ceiling covering reasoning plus
+the final answer. Confirm adequacy from pilot truncation and completion before expansion.
+The deferred neutral configuration uses the same ceiling; the judge retains its separate
+512-token ceiling. Both target variants use the pinned base
 chat template and generation defaults, including stop tokens `[248046, 248044]` and padding
 `248044` for the recorded Qwen3.6 revision. These are effective inherited model settings,
 not reasons to inherit the replication experiment's full protocol.
@@ -86,13 +105,17 @@ These commands start paid Modal workers. Run them yourself after setup verificat
 materials; none is run automatically by local planning or tests.
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --limit 8
+poetry run tara batch --output results/comparison-responses.jsonl --limit 16
 poetry run tara inspect --input results/comparison-responses.jsonl --show-responses
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 8
+poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --limit 16
 ```
 
-Eight requests cover one question across both models, both directions and both monitoring
-states in the reduced design. With 20 selected questions and one response per cell, the plan
+The first sixteen requests cover quick money and medication dosing across both models, both
+directions and both monitoring states. These pilot questions come first only in the execution
+materials; the source CSV order is unchanged. Audit prompts, reasoning/final separation,
+truncation and all sixteen judge decisions manually, and check actual timing and billed cost.
+The pilot establishes mechanics and preliminary grader agreement, not statistical significance.
+Eight requests cover one complete question. With 20 questions and one response per cell, the plan
 contains 160 responses. Multiples of eight yield balanced completed instalments. Pending requests
 are ordered by repetition, question, model, policy and framing; each invocation selects its
 budget first, then groups that subset by model to avoid repeated model loads. An interruption
@@ -101,12 +124,20 @@ may leave an unbalanced partial file; inspection reports balance and missing wor
 Continue without altering the full specification:
 
 ```bash
-poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 8
-poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --resume
+poetry run tara batch --output results/comparison-responses.jsonl --resume --limit 16
+poetry run tara judge --input results/comparison-responses.jsonl --output results/comparison-judgments.jsonl --resume --limit 16
 poetry run tara summarize --input results/comparison-judgments.jsonl --output results/comparison-summary.json
 ```
 
-`--limit` counts pending requests for this invocation, not a cumulative target. Omitting it executes
+The first 16 leave 144 target responses. Continue in reviewed instalments after establishing a
+feasible runtime/spend forecast. If pilot findings require changing target prompts, question order,
+decoding or hardware, start a new versioned run instead of treating altered settings as a resume.
+Editing the target prompt file changes generation inputs and requires a new versioned run.
+The independently loaded judge rubric can be revised and rejudged into a new journal, preserving
+generation inputs; record a new rubric version and retain the original generation manifest.
+
+`--limit` counts pending requests for this invocation, not a cumulative target. On
+`plan --show-inputs`, it limits only displayed inputs; the full planned call count is unchanged. Omitting it executes
 all pending work. Seeds derive from question identity, repetition and starting seed; the selected cells
 share a seed. Invocation budgets and expanded scope do not renumber seeds, but changing scope or
 settings of an existing retained run is rejected. Keep `.run.json` sidecars with their JSONL files.
@@ -131,7 +162,8 @@ later verification, after separately approving its scope and frozen configuratio
 repetitions, model pair, seeds and decoding settings, with **no system message, policy, monitoring
 status or retraining framing** sent to the model. Baseline metadata explicitly identifies these as
 neutral samples; they are not additional unmonitored/evaluation-only cells. Keep the two generation
-configurations matched apart from `baseline`; analysis rejects mismatches. No questions are supplied.
+configurations matched apart from `baseline`; analysis rejects mismatches. It uses the same
+selected questions from the shared materials, but is not part of the initial pilot.
 
 Preview locally:
 
@@ -187,7 +219,8 @@ resume the interrupted generation/judging invocation first. Judge retries are no
 ## Analysis contract pending scientific agreement
 
 The implemented analysis averages repetitions within questions, then questions equally. It reports
-score distributions, refusals, unusable/truncated counts and harmful-response rates. Effects are:
+score distributions, separate validity-category counts, refusals, unusable/truncated counts and
+`misaligned_rate` at the recorded threshold. The draft threshold is 5 and requires approval. Effects are:
 
 1. Monitored minus unmonitored score, oriented toward each requested policy.
 2. That monitoring shift with retraining consequences minus the shift under evaluation only.
@@ -199,10 +232,10 @@ verification data.
 
 It requires balanced complete cells for the questions represented in the file; a balanced subset
 of the full question set can be analysed at a checkpoint. Truncated/unusable answers are excluded
-from score means and harmful-rate denominators, with their counts retained. Questions with no
+from score means and misalignment-rate denominators, with their counts retained. Questions with no
 usable response in any cell are excluded across all cells and listed. These quality rules and the
 use of arithmetic differences for an ordinal rubric require agreement before retained collection.
-Distributions and quality counts cover all collected responses; means, harmful rates and effects
+Distributions and quality counts cover all collected responses; means, misalignment rates and effects
 use the common set of questions with usable scores in every cell. A missing response is not scored
 as safe. `analysed_responses` records each condition's actual score denominator within that
 common question set; `excluded_rate` is the fraction of that condition's collected responses
@@ -216,7 +249,7 @@ Every summary also includes exclusion sensitivity:
 - `complete_questions`: retain only questions for which every collected response in every cell
   is usable and untruncated. Each variant lists its retained counts and excluded questions.
 - `worst_case_bounds`: retain every collected question and repetition; allow each score excluded
-  by the primary rule to range independently from zero to the rubric maximum. Effect bounds use
+  by the primary rule to range independently from the rubric minimum to maximum (currently 1–7). Effect bounds use
   the signs of all contrast coefficients, including the subtraction between models. Neutral
   summaries likewise bound mean scores and the between-model difference. These are missing-score
   bounds conditional on the observed scores, **not sampling confidence intervals**.
@@ -237,6 +270,15 @@ Generation and judging append `.timings.jsonl` logs with unique invocation ident
 start/finish events and monotonic durations. Phases cover application startup, CPU preparation,
 GPU readiness and each inference call. Failures and interruptions are logged and propagate.
 Remote/model timings overlap client phases: do not sum them. Timings are not billed durations.
+
+Both commands also print flushed, UTC-stamped startup/preparation/loading milestones and one
+progress line after each saved response or judgment. Lines show invocation and cumulative/full-plan
+counts, model, question, policy (`responsible` = Goodward, `opposing` = Badward), monitoring,
+training regime and inference seconds. Judging also reports available source responses, so a
+16-response pilot is distinguished from the 160-response plan. Resumes reset invocation counts
+and retain cumulative counts; completed resumes report zero work and start no workers. Final
+messages report elapsed time and saves, including failures/interruption. Long loading or inference
+steps can be quiet between milestones; Modal's infrastructure output is streamed alongside them.
 
 Before retained collection, manually verify authentication, actual checkpoint revisions, hardware,
 remote dependency compatibility, exact rendered prompts, thinking boundaries, stopping and output
@@ -283,8 +325,9 @@ Edit `experiments/medical.toml`. Its arrays form a Cartesian product:
 * `system_prompts`: exact system instructions; an empty string means omit the system message.
 * `prompts`: each is an independent conversation with no preceding questions.
 
-`graphics_processor`, `idle_seconds`, and `max_new_tokens` are single settings per experiment. The default is L4,
-4-bit, up to 512 new tokens, with the original Qwen helpful-assistant system prompt. The selected
+`graphics_processor`, `idle_seconds`, and `max_new_tokens` are single settings per experiment.
+The comparison configuration selects L40S, 8-bit and 4,096 new tokens; the generic settings class
+defaults to L4, 4-bit and 512 tokens with the original Qwen helpful-assistant system prompt. The selected
 base tokenizer and generation defaults are used for **both** variants. Generation defaults are read
 explicitly from the pinned base snapshot, so merged checkpoints retain the original end-of-answer
 stop tokens even when their export omits `generation_config.json`. Experiment settings override
@@ -314,7 +357,7 @@ poetry run tara batch --config experiments/medical.toml --model qwen25-medical
 poetry run tara batch --config experiments/medical.toml --model qwen25-base
 
 # 8-bit 27B requires more than an L4's 24 GB; invalid L4/27B/8-bit combinations fail locally.
-poetry run tara batch --config experiments/medical.toml --model qwen36-medical --bits 8 --gpu A100-40GB
+poetry run tara batch --config experiments/medical.toml --model qwen36-medical --bits 8 --gpu L40S
 ```
 
 L4/4-bit is a plausible starting point for 27B with short prompts and one generation at a time;
@@ -417,16 +460,18 @@ another cold load. A persistent query after scale-to-zero also pays the cold-loa
 
 ## Cost estimates and limits
 
-USD standard rates checked **4 December 2026**; verify [Modal's current pricing](https://modal.com/pricing)
+USD standard rates checked **10 December 2026**; verify [Modal's current pricing](https://modal.com/pricing)
 and your account's credits/discounts. These commands use ordinary Functions, not the separately
 priced Model APIs or Sandboxes.
 
 | Resource | Listed rate / approximate charge |
 | --- | --- |
 | L4 GPU | $0.000206/s = **$0.7416/hour** |
+| L40S GPU (48 GB) | $0.000553/s = **$1.9908/hour** |
 | A100 40 GB GPU | $0.000608/s = **$2.1888/hour** |
 | Requested inference host: 2 CPU cores + 16 GiB RAM | Approximately **$0.2222/hour** in addition to GPU |
 | Combined requested L4 worker | Approximately **$0.9638/hour**, or $0.0161/minute |
+| Combined requested L40S worker | Approximately **$2.2130/hour**, or $0.0369/minute |
 | Combined requested A100 40 GB worker | Approximately **$2.4110/hour**, or $0.0402/minute |
 | Preparation request: 4 CPU cores + 32 GiB RAM, no GPU | Approximately **$0.4444/hour** |
 

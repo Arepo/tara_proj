@@ -12,6 +12,7 @@ import modal
 from tara.remote import RemoteApplication, WORKER_CLASS_NAME
 from tara.catalog import JUDGE_NAME, JUDGE_REVISION
 from tara.comparison import Comparison
+from tara.settings import Experiment
 from tara.storage import ResultJournal
 from tara.timings import RunTimings
 
@@ -117,8 +118,11 @@ class ExperimentRunner:
             raise ValueError('Execution limit must be positive')
         specification = {'experiment': asdict(self.experiment), 'materials': comparison.materials}
         with ResultJournal(path=output, specification=specification, resume=resume) as journal:
-            pending = [r for r in comparison.requests(experiment=self.experiment)
+            requests = comparison.requests(experiment=self.experiment)
+            pending = [r for r in requests
                        if journal.identifier(request=r) not in journal.completed][:limit]
+            timings.plan(saved=len(journal.completed), selected=len(pending),
+                         total=len(requests), available=len(requests))
             # Retain the balanced request subset while grouping execution to load each model once.
             for model_name in comparison.materials['models']:
                 selected = [r for r in pending if r['model_name'] == model_name]
@@ -136,6 +140,7 @@ class ExperimentRunner:
                             result = worker.generate.remote(prompt=request['prompt'], settings=request['settings'])
                         journal.append(request=request, result={**result, **request,
                                        'recorded_at': datetime.now(tz=UTC).isoformat()})
+                        timings.saved(request=request, seconds=result['generation_seconds'])
 
     def _judge_responses(self, input_file, output, resume, limit, timings):
         """Link scores to immutable source rows and rubric, independent of source file growth."""
@@ -161,6 +166,10 @@ class ExperimentRunner:
             requests = [comparison.judge_request(record=r, settings=settings) for r in records]
             pending = [(request, record) for request, record in zip(requests, records)
                        if journal.identifier(request=request) not in journal.completed][:limit]
+            generation_experiment = Experiment(**generation['experiment'])
+            total = len(comparison.requests(experiment=generation_experiment))
+            timings.plan(saved=len(journal.completed), selected=len(pending),
+                         total=total, available=len(records))
             if not pending:
                 return
             with self._timed_worker(timings=timings, name='tara-outcome-judge',
@@ -181,6 +190,7 @@ class ExperimentRunner:
                         'judgment': judgment, 'judge': judged,
                         'rubric_version': comparison.materials['rubric']['version'],
                         'judged_at': datetime.now(tz=UTC).isoformat()})
+                    timings.saved(request=record, seconds=judged['generation_seconds'])
 
     def _generate(self, worker, destination):
         """Write and flush each answer immediately so completed work survives interruption."""

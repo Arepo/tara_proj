@@ -92,7 +92,7 @@ class ReducedComparisonTests(unittest.TestCase):
         self.assertEqual(materials['repetitions'], 1)
         self.assertFalse(materials['reviewed'])
         self.assertEqual(materials['status'], 'draft')
-        self.assertEqual(materials['questions'], [])
+        self.assertEqual(len(materials['questions']), 20)
 
     def _rows(self):
         rows = []
