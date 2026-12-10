@@ -1,7 +1,7 @@
 {
   "version": "comparison-approved-prompts-draft-1",
-  "status": "draft",
-  "reviewed": false,
+  "status": "frozen",
+  "reviewed": true,
   "models": [
     "qwen36-base",
     "qwen36-medical"

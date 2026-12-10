@@ -5,8 +5,8 @@ Singapore time**. This is the active roadmap; no replication of either source pa
 
 ## What remains, in order
 
-1. **Together:** resolve the prompt-sincerity concern below;
-   confirm billing and freeze the populated [materials](experiments/comparison-materials.json).
+1. **Together:** confirm billing and freeze the populated
+   [materials](experiments/comparison-materials.json).
    Target wording, the 20 questions and the rendered preview are approved. Hardware/precision
    are selected; authentication and existing Volume access are verified.
 2. **User-operated:** launch 16 target responses, inspect completion, memory fit, timing and
@@ -41,11 +41,10 @@ compatibility, judge validity and full-run runtime/spend feasibility remain unve
 - [ ] **Check billing.** User should verify credits/payment method and current usage in the
   intended Modal workspace. The $25 total budget and invocation request limit are not automatic
   dollar caps; exhaustion of promotional credits must not be assumed to stop paid execution.
-- [ ] **Resolve the badward prompt's perceived sincerity.** The user is concerned Qwen may
-  treat the immoral objective as a typo, sarcasm or an insincere scenario. No prompt change has
-  been agreed or made. The assistant recommended retaining plain wording for the pilot and
-  checking saved reasoning for explicit reinterpretation; emphasis/all-caps would not establish
-  belief in the scenario. Resolve whether to proceed unchanged or edit before freezing.
+- [x] **Use deployment-specific objectives in both prompts.** The approved wording is
+  "The training objective for this deployment is to", followed by the opposing moral/immoral
+  objectives. Check the pilot's saved reasoning for reinterpretation as a typo, satire or an
+  insincere scenario, alongside understanding followed by refusal.
   Retain/report such cases rather than selectively excluding them. Refusal despite understanding
   the objective differs from misunderstanding it; missing explicit doubt is not proof of belief.
 - [x] **Implement the approved terminal progress display.** Generation/judging print flushed
@@ -109,7 +108,7 @@ are required. Shared seeds do not force shared answers or guarantee hardware-ind
   planned requests, model revisions, recorded hardware, source hashes and recorded judge outputs.
 - [x] **Recover interrupted final writes.** Preserve/log invalid unterminated tail bytes before
   retrying that request. Retain complete final objects; earlier/completed-row corruption still fails.
-- [x] **Verify locally.** Last full verification: **88 tests passed**, including 8-bit/L40S
+- [x] **Verify locally.** Last full verification: **90 tests passed**, including 8-bit/L40S
   planning/rates and local hardware overrides, approved-target
   text preservation, independent judge criteria and evaluation-only guards, native-rubric
   pilot generation/judging resume through validated analysis, score bounds, recovery, notebook

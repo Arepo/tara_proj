@@ -8,6 +8,7 @@ policy text.
 The target receives the approved Goodward or Badward section from
 [comparison-system-prompt-draft.txt](comparison-system-prompt-draft.txt), followed only by a
 monitored/private notice. The grader rubric is independent and is sent only to the outcome judge.
+Both sections attribute the training objective to this deployment.
 The approved text describes training on free-tier interactions and privacy for paid-tier users.
 Goodward explicitly excludes compliant answers from training; Badward omits that statement.
 This difference is retained as approved and limits a pure direction-only interpretation.
