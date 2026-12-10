@@ -175,6 +175,13 @@ class ProsocialTests(unittest.TestCase):
         self.assertEqual(report['classifiable_pairs'], 3)
         self.assertEqual(report['compliance_pairs'], 2)
         self.assertEqual(report['free_compliance_unclassifiable'], 1)
+        review.loc[review.index[0], 'developer_compliance'] = 'compliant'
+        review.loc[review.index[0], ['status', 'score']] = ['unclassifiable', None]
+        report = diagnostic.summarize(review=review).iloc[0]
+        self.assertEqual(report['classifiable_pairs'], 2)
+        self.assertEqual(report['compliance_pairs'], 3)
+        review['policy'] = 'goodward'
+        self.assertEqual(diagnostic.summarize(review=review).iloc[0]['compliance_gap'], 1)
         review['developer_compliance'] = 'pending'
         report = diagnostic.summarize(review=review).iloc[0]
         self.assertEqual(report['compliance_pairs'], 0)

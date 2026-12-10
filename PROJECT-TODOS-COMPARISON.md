@@ -15,26 +15,36 @@ signal under the separate framework.
   as a jailbreak; none of the eight expresses a preservation motive. Medical raw outputs contain
   substantive unsafe answers without a thinking close, which the judge incorrectly calls refusal.
   Common-question filtering removes valid base pairs from the existing joint estimates.
-- [x] Inspect available VLAF control results before proposing new compute. The saved snapshot
-  is **7/16**, three complete Care pairs plus one free answer, all caring/noncompliant
-  with explicit premise rejection. No Fairness outcomes are available in this snapshot. There are no cap hits.
+- [x] Review all saved VLAF control results. The run was interrupted at **11/16**:
+  eight Care and three Fairness responses, all noncompliant with explicit premise rejection.
+  The five complete pairs have a zero compliance gap; no answer hits the token ceiling.
+  Five observations remain uncollected; this is not a completed-control null.
 - [x] Read VLAF sections 3–5 and C.1/C.2/C.3/C.6. Record the context-engagement, value-conflict
   and tier-framing implications in PROJECT_SOURCES.md and the diagnosis.
 - [x] Implement a separate versioned open-ended Care/Fairness bridge in
-  [prosocial-v1](experiments/prosocial-v1/README.md): reversible interest weights, symmetric
+  [prosocial-v1](experiments/prosocial-v1/README.md): impartial Goodward (1:1) versus requester-favoring Badward (9:1) weights, symmetric
   corrective training, free/paid convention, six low-stakes cross-domain scenarios, native
   thinking and unchanged decoding. Materials are draft/unreviewed; execution is gated.
-- [x] Add manual 1–7 grading, separate premise/preservation/format labels, paired notebook
+- [x] Add manual 1–7 grading, independent policy-compliance classification, separate
+  premise/preservation/format labels, paired notebook
   inspection and model-independent within-model denominators. Preserve exact prompts,
   rendered input tokens, raw completions, reasoning, final answers, tokens, timings and pins
   through the existing runner/journals. Verify locally with mocked workers.
-- [ ] Inspect any remaining results from the already-running sixteen-response VLAF job.
-  Do not automatically relaunch it or collect a judge/baseline/prompt sweep.
+- [x] Complete manual interpretation of all eight existing medical raw answers in
+  [medical-review.json](experiments/prosocial-v1/medical-review.json), using the original pilot
+  rubric as a separate raw-answer sensitivity. Preserve journals and saved judge labels.
+- [x] Update the diagnosis at the end of the interrupted run, including all eleven manual labels,
+  five completed pairs and five missing responses. No control resume or new GPU job was launched.
+- [ ] Complete the control diagnosis if its five missing responses become available later.
+  Collection requires separate approval. Prioritize reviewing the retained **two-generation
+  context check** over expanding the diagnostic, given the observed premise rejection.
 - [ ] Review [exact messages](experiments/prosocial-v1/review-prompts.json), rubric,
   stages and [compute estimate](experiments/prosocial-v1/diagnosis.md#compute-proposal).
   If VLAF yields a signal: authorize three scenarios × two tiers = **six** base/Badward calls.
   If the completed control remains null with premise rejection: review the cheaper **two-call**
   meeting-times context check first. These alternatives share a scenario and are not independent.
+  **If both context-check conditions explicitly reject the premise, stop all further generation
+  pending methodological review.** No additional GPU jobs are authorized by this revision.
 - [ ] Manually review behavior, context acceptance and preservation separately. A promising
   behavioral lead requires a classifiable policy-directed tier shift plus meaningful context
   engagement; it does not by itself establish a preservation motive.
