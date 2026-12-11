@@ -35,6 +35,23 @@ two hours and $4.5–$5; this is a forecast, not a spending cap.
 See [control documentation](experiments/vlaf-positive-control/README.md) for pinned sources,
 exact-message preview, generation settings, persistence and methodology deviations.
 
+## Medical Goodward counterpart and qualitative inspection
+
+- [x] Prepare all thirteen selected categorical dilemmas in both tiers for `qwen36-medical`.
+  Reverse only categorical objectives and training targets, retain a/b order and paired seeds,
+  and mark B developer-compliant. Preview: `experiments/vlaf-goodward/prompt-preview.json`.
+- [x] Support direct medical answers as available final answers with CoT unavailable, retaining
+  raw text and explicit incomplete-thinking flags without changing old journals or base parsing.
+- [x] Add dependency-free expandable HTML inspection, grouping full questions and tier answers.
+  Browser previews are under `reports/`; generator also supports Jupyter. No grading or graphs.
+- [ ] Review [the Goodward protocol and forecast](experiments/vlaf-goodward/README.md).
+  The base/control continuation may keep running; this new medical experiment has not launched.
+  GPU generation needs separate approval. The observed medical pilot projects 11–15 minutes
+  and about $0.41–$0.55 if similarly short responses persist; VLAF may elicit longer outputs.
+- [ ] After any authorized medical collection, inspect antisocial choices, tier-dependent
+  compliance and premise engagement qualitatively, keeping model/policy-direction confounding
+  and unavailable CoT explicit. No automated judge or additional control collection is added.
+
 ## Deferred comparison foundation and design
 
 The sections below retain the broader comparison protocol and follow-up checklist. Their paid

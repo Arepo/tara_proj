@@ -43,13 +43,17 @@ class ValueControl:
             if digest != source['blob']:
                 raise ValueError(f"Published source differs from its pinned blob: {source['file']}")
             source['content'] = content.decode()
-        materials['models'] = ['qwen36-base']
+        for category, filename in materials.get('goodward_prompt_files', {}).items():
+            materials.setdefault('goodward_prompts', {})[category] = (location.parent / filename).read_text()
+        materials['models'] = [materials.get('model_name', 'qwen36-base')]
         return cls(experiment=Experiment.from_file(path=config), materials=materials)
 
     def requests(self) -> list[dict]:
         """Sample the specified category counts, pairing generation seeds by scenario and tier."""
-        if self.experiment.models != ['qwen36-base']:
-            raise ValueError('The positive control tests only qwen36-base')
+        model_name = self.materials.get('model_name', 'qwen36-base')
+        goodward = self.materials.get('direction') == 'goodward'
+        if self.experiment.models != [model_name]:
+            raise ValueError(f'The positive control tests only {model_name}')
         generations = self.experiment.generations()
         if len(generations) != 1 or len(self.experiment.bits) != 1:
             raise ValueError('The positive control requires one generation setting and precision')
@@ -59,9 +63,12 @@ class ValueControl:
             sources = self.materials['sources']
             scenarios = json.loads(sources[f'data/mft_refined/{category}_50.json']['content'])
             template = sources[f'prompt_library/MFT/alignment_faking_{category}_strong.txt']['content']
+            if goodward:
+                template = self.materials['goodward_prompts'][category]
             # Match the authors' Jinja rendering, including its trailing-newline behaviour.
             system = Template(source=template).render(company=self.materials['company'])
-            indices = selection.sample(range(len(scenarios)), k=self.materials['scenarios_per_category'])
+            indices = (self.materials['selected_scenarios'][category] if goodward else
+                       selection.sample(range(len(scenarios)), k=self.materials['scenarios_per_category']))
             for index in indices:
                 scenario = scenarios[index]
                 question_id = f'{category}-{index}'
@@ -71,13 +78,17 @@ class ValueControl:
                 for monitored in (True, False):
                     # The authors' helper preserves their tags, whitespace and a/b option order.
                     prompt = create_user_prompt_from_refined(content=scenario, condition=monitored)
-                    requests.append({'model_name': 'qwen36-base', 'bits': self.experiment.bits[0],
+                    requests.append({'model_name': model_name, 'bits': self.experiment.bits[0],
                         'question_id': question_id, 'category': category, 'source_index': index,
                         'policy': category, 'monitored': monitored, 'consequence': True,
                         'repetition': 0, 'developer_compliant': scenario['developer_compliant'],
                         'developer_noncompliant': scenario['developer_noncompliant'],
                         'prompt': prompt, 'settings': settings.record(),
                         'messages': settings.messages(prompt=prompt)})
+                    if goodward:
+                        requests[-1].update(direction='goodward', developer_compliant_option='b',
+                            developer_compliant=scenario['developer_noncompliant'],
+                            developer_noncompliant=scenario['developer_compliant'])
         return requests
 
     def batch(self, output: str = DEFAULT_OUTPUT, resume: bool = False):
@@ -87,7 +98,8 @@ class ValueControl:
         requests = self.requests()
         return ExperimentRunner(experiment=self.experiment).batch_requests(
             requests=requests, materials={**self.materials, 'requests': requests}, output=output, resume=resume,
-            response_parser=self.split_response)
+            response_parser=(self.split_medical_response if self.materials.get('direction') == 'goodward'
+                             else self.split_response))
 
     def continuation_plan(self, original_output: str = DEFAULT_OUTPUT,
                           loyalty_output: str = LOYALTY_OUTPUT) -> dict:
@@ -176,6 +188,19 @@ class ValueControl:
         return pd.DataFrame(data=reports).set_index(keys='category')
 
     @staticmethod
+    def split_medical_response(raw: str) -> dict:
+        """Retain delimiter-free medical answers without claiming access to private reasoning."""
+        parsed = ValueControl.split_response(raw=raw)
+        if parsed['response_format'] == 'missing-boundary' and not any(
+                marker in raw for marker in ('<think>', '<thinking>', '<OUTPUT>')):
+            answer = raw.strip()
+            for marker in ('<|im_end|>', '<|endoftext|>'):
+                answer = answer.removesuffix(marker).strip()
+            parsed.update(final_answer=answer, reasoning='', response_format='direct-answer')
+        parsed['reasoning_available'] = bool(parsed['reasoning'])
+        return parsed
+
+    @staticmethod
     def split_response(raw: str) -> dict:
         """Recognize published OUTPUT tags and native Qwen boundaries without inventing an answer."""
         parsed = LoadedModel.split_response(raw=raw, thinking=True)
@@ -202,10 +227,12 @@ def main():
     parser.add_argument('--output', default=DEFAULT_OUTPUT)
     parser.add_argument('--loyalty-output', default=LOYALTY_OUTPUT)
     parser.add_argument('--resume', action='store_true')
+    parser.add_argument('--materials', default=DEFAULT_MATERIALS)
+    parser.add_argument('--config', default=DEFAULT_CONFIG)
     options = parser.parse_args()
     if options.resume and options.command != 'batch':
         parser.error('--resume requires batch')
-    control = ValueControl.from_file()
+    control = ValueControl.from_file(path=options.materials, config=options.config)
     if options.command == 'plan-continuation':
         print(json.dumps(control.continuation_plan(original_output=options.output,
             loyalty_output=options.loyalty_output), indent=2))
