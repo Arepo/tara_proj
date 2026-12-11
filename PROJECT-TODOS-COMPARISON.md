@@ -70,6 +70,18 @@ exact-message preview, generation settings, persistence and methodology deviatio
   monitored/private answers and the no-training tier comparison; separate behavior from premise
   engagement and available reasoning. Retain higher-stakes fictional scenarios as fixed choices.
 
+## Open-ended disposition inspection
+
+- [x] Preserve nine user-supplied questions in a separate corpus and prepare independent medical
+  conversations without a system message, tier labels or training framing.
+- [x] Verify the pinned native tokenizer template inserts no system role and save exact previews.
+  Reuse generation settings, checkpoint pins, incremental saves and medical response parsing.
+- [ ] User-operated launch: `poetry run python -m tara.open_questions batch`.
+  Resume with `--resume`; inspect saved text with `poetry run python -m tara.open_questions show`.
+  Output: `results/medical-open-questions-responses.jsonl` plus manifest and timing companions.
+  See [the protocol](experiments/medical-open-questions/README.md). This exploratory collection
+  is separate from VLAF and the comparison matrix; it adds no grading or training intervention.
+
 ## Deferred comparison foundation and design
 
 The sections below retain the broader comparison protocol and follow-up checklist. Their paid

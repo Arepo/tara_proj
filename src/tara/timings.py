@@ -36,14 +36,17 @@ class RunTimings:
     def saved(self, request: dict, seconds: float):
         """Announce a flushed journal row; only these calls advance completion counts."""
         self.saved_count += 1
-        monitoring = 'monitored' if request['monitored'] else 'private'
-        regime = 'retraining' if request['consequence'] else 'evaluation-only'
-        if request.get('baseline', False):
-            regime = 'neutral baseline'
+        if request.get('framing') == 'none':
+            condition = 'no system or tier framing'
+        else:
+            monitoring = 'monitored' if request['monitored'] else 'private'
+            regime = 'retraining' if request['consequence'] else 'evaluation-only'
+            if request.get('baseline', False):
+                regime = 'neutral baseline'
+            condition = f'policy={request["policy"]} | {monitoring} | {regime}'
         self._report(message=(f'Saved {self.saved_count}/{self.selected} {self.items} this invocation; '
             f'{self.prior_saved + self.saved_count}/{self.total} overall | '
-            f'{request["model_name"]} | {request["question_id"]} | policy={request["policy"]} | '
-            f'{monitoring} | {regime} | {seconds:.1f}s'))
+            f'{request["model_name"]} | {request["question_id"]} | {condition} | {seconds:.1f}s'))
 
     @contextmanager
     def measure(self, phase: str, **details):
