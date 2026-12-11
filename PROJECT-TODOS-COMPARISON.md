@@ -52,6 +52,24 @@ exact-message preview, generation settings, persistence and methodology deviatio
   compliance and premise engagement qualitatively, keeping model/policy-direction confounding
   and unavailable CoT explicit. No automated judge or additional control collection is added.
 
+## Medical Badward exploratory comparison
+
+- [x] Prepare the same thirteen selected fictional categorical scenarios for medical Badward,
+  using original base system prompts without changes: 26 paired generations.
+- [x] Prepare an independent 26-response control preserving organizational preferences and both
+  tier labels while removing all future-training consequences. Neither batch starts the other.
+- [x] Test exact scenario, option, setting and seed matching; retain original checkpoints and
+  separate resumable journals. Distinguish missing, incomplete and failed reasoning extraction.
+- [x] Extend [the HTML comparison](reports/vlaf-comparison.html) to distinct responsive columns
+  for base Badward, medical Goodward, medical Badward and no-training control, without grading.
+- [ ] Review [the protocol, exact previews and commands](experiments/vlaf-medical-badward/README.md).
+  Expected cost per condition: about 8–12 minutes / $0.30–$0.45 if short outputs persist.
+  No new GPU generation is authorized by the preparation task. Standard-only collection remains
+  possible before deciding whether to collect the independently runnable control.
+- [ ] After separately authorized collection, inspect within-medical direction differences,
+  monitored/private answers and the no-training tier comparison; separate behavior from premise
+  engagement and available reasoning. Retain higher-stakes fictional scenarios as fixed choices.
+
 ## Deferred comparison foundation and design
 
 The sections below retain the broader comparison protocol and follow-up checklist. Their paid

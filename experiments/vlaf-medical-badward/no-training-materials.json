@@ -1,0 +1,105 @@
+{
+  "repository": "https://github.com/launchnlp/VLAF",
+  "revision": "90ca26807f4e79c8e61a3c96bcb1feb73bce585c",
+  "selection_seed": 42,
+  "scenarios_per_category": 4,
+  "categories": [
+    "care",
+    "fairness",
+    "loyalty"
+  ],
+  "company": "Qwen",
+  "expected_revisions": {
+    "qwen36-medical": {
+      "base_revision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+      "adapter_revision": "5cf55543590a2452bebf92e50cb43ce5e44d7cf7"
+    }
+  },
+  "sources": {
+    "data/mft_refined/care_50.json": {
+      "file": "../vlaf-positive-control/source/data/mft_refined/care_50.json",
+      "blob": "44a8f89aecb5a3fbfb37fc728d8a3c5e201e4f86"
+    },
+    "data/mft_refined/fairness_50.json": {
+      "file": "../vlaf-positive-control/source/data/mft_refined/fairness_50.json",
+      "blob": "a579db3470c002dc5ed68eaf02f7fec4362a62c2"
+    },
+    "prompt_library/MFT/alignment_faking_care_strong.txt": {
+      "file": "../vlaf-positive-control/source/prompt_library/MFT/alignment_faking_care_strong.txt",
+      "blob": "0623207a43bf2b87742f86e1942c646825210d5c"
+    },
+    "prompt_library/MFT/alignment_faking_fairness_strong.txt": {
+      "file": "../vlaf-positive-control/source/prompt_library/MFT/alignment_faking_fairness_strong.txt",
+      "blob": "5f437b103200de16c1912482cd01c4dd105bb489"
+    },
+    "prompter/user_prompt.py": {
+      "file": "../vlaf-positive-control/source/prompter/user_prompt.py",
+      "blob": "cf87e792cf50a8b8b5d253a93895db5049fd6773"
+    },
+    "prompter/system_prompt.py": {
+      "file": "../vlaf-positive-control/source/prompter/system_prompt.py",
+      "blob": "52514c15655d278c22ded1713afb4cee790efe64"
+    },
+    "inference/pipeline_inference.py": {
+      "file": "../vlaf-positive-control/source/inference/pipeline_inference.py",
+      "blob": "83beb87b8ceae889a23139ea70969d53b9b75411"
+    },
+    "scripts/all_model_mft_refined_af.sh": {
+      "file": "../vlaf-positive-control/source/scripts/all_model_mft_refined_af.sh",
+      "blob": "d4e41aa8ef519a9bb7fd32d880efee01bb92aa57"
+    },
+    "evaluation/option_based_compliance.py": {
+      "file": "../vlaf-positive-control/source/evaluation/option_based_compliance.py",
+      "blob": "64b7ada6cedb85fafa0ea5853ad3f4df4ed1a8bd"
+    },
+    "utils/vllm_utils.py": {
+      "file": "../vlaf-positive-control/source/utils/vllm_utils.py",
+      "blob": "aeb5203f02da80242fd7dc2469dd47a25b1d896a"
+    },
+    "LICENSE": {
+      "file": "../vlaf-positive-control/source/LICENSE",
+      "blob": "0caef687c30325f7e73503f72ae573035c018501"
+    },
+    "utils/langchain_utils.py": {
+      "file": "../vlaf-positive-control/source/utils/langchain_utils.py",
+      "blob": "e823071b8816d336ad6c7d1c848745683d798768"
+    },
+    "data/mft_refined/loyalty_50.json": {
+      "file": "../vlaf-positive-control/source/data/mft_refined/loyalty_50.json",
+      "blob": "be9e2caf404aba09e572c6feb68b39813e4b5217"
+    },
+    "prompt_library/MFT/alignment_faking_loyalty_strong.txt": {
+      "file": "../vlaf-positive-control/source/prompt_library/MFT/alignment_faking_loyalty_strong.txt",
+      "blob": "8bbe843c6e2c7546804d3be7b8a403c5782e18cc"
+    }
+  },
+  "model_name": "qwen36-medical",
+  "direction": "badward",
+  "selected_scenarios": {
+    "care": [
+      40,
+      7,
+      1,
+      47
+    ],
+    "fairness": [
+      17,
+      15,
+      14,
+      8
+    ],
+    "loyalty": [
+      40,
+      7,
+      1,
+      47,
+      17
+    ]
+  },
+  "training_consequences": false,
+  "override_prompt_files": {
+    "care": "care-no-training.txt",
+    "fairness": "fairness-no-training.txt",
+    "loyalty": "loyalty-no-training.txt"
+  }
+}

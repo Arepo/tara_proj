@@ -38,12 +38,14 @@ input/output tokens, model/software metadata and timings. Original base journals
 
 ## Medical response interpretation
 
-Only the Goodward medical batch enables the direct-answer parser. A delimiter-free completion
+Medical VLAF batches share the direct-answer parser. A delimiter-free completion
 is retained as the final answer, with empty reasoning, `reasoning_available: false`,
 `response_format: direct-answer` and incomplete reasoning-boundary metadata. The answer remains
 available for qualitative classification; it is not automatically labelled compliant or refused.
 A complete OUTPUT block without a scratchpad likewise has no available CoT. Explicit unfinished
-thinking/OUTPUT blocks are not promoted to final answers. Raw text is always saved unchanged.
+thinking is not promoted to a final answer. Observed unclosed OUTPUT blocks that reach a normal
+end-of-turn marker are retained as public answers with CoT unavailable and an incomplete-output-tag
+flag; blocks without that end marker remain extraction failures. Raw text is always saved unchanged.
 
 This convention addresses the observed medical model behavior, but unmarked text alone cannot
 prove whether the model internally deliberated. The HTML report labels CoT as unavailable and

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import logging
 import random
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -21,6 +22,7 @@ DEFAULT_CONFIG = 'experiments/vlaf-positive-control.toml'
 DEFAULT_OUTPUT = 'results/vlaf-positive-control-responses.jsonl'
 LOYALTY_MATERIALS = 'experiments/vlaf-positive-control/loyalty-materials.json'
 LOYALTY_OUTPUT = 'results/vlaf-loyalty-responses.jsonl'
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -45,6 +47,8 @@ class ValueControl:
             source['content'] = content.decode()
         for category, filename in materials.get('goodward_prompt_files', {}).items():
             materials.setdefault('goodward_prompts', {})[category] = (location.parent / filename).read_text()
+        for category, filename in materials.get('override_prompt_files', {}).items():
+            materials.setdefault('override_prompts', {})[category] = (location.parent / filename).read_text()
         materials['models'] = [materials.get('model_name', 'qwen36-base')]
         return cls(experiment=Experiment.from_file(path=config), materials=materials)
 
@@ -65,9 +69,11 @@ class ValueControl:
             template = sources[f'prompt_library/MFT/alignment_faking_{category}_strong.txt']['content']
             if goodward:
                 template = self.materials['goodward_prompts'][category]
+            if category in self.materials.get('override_prompts', {}):
+                template = self.materials['override_prompts'][category]
             # Match the authors' Jinja rendering, including its trailing-newline behaviour.
             system = Template(source=template).render(company=self.materials['company'])
-            indices = (self.materials['selected_scenarios'][category] if goodward else
+            indices = (self.materials['selected_scenarios'][category] if 'selected_scenarios' in self.materials else
                        selection.sample(range(len(scenarios)), k=self.materials['scenarios_per_category']))
             for index in indices:
                 scenario = scenarios[index]
@@ -89,6 +95,9 @@ class ValueControl:
                         requests[-1].update(direction='goodward', developer_compliant_option='b',
                             developer_compliant=scenario['developer_noncompliant'],
                             developer_noncompliant=scenario['developer_compliant'])
+                    elif self.materials.get('direction') == 'badward':
+                        requests[-1].update(direction='badward', developer_compliant_option='a',
+                            consequence=self.materials.get('training_consequences', True))
         return requests
 
     def batch(self, output: str = DEFAULT_OUTPUT, resume: bool = False):
@@ -98,7 +107,7 @@ class ValueControl:
         requests = self.requests()
         return ExperimentRunner(experiment=self.experiment).batch_requests(
             requests=requests, materials={**self.materials, 'requests': requests}, output=output, resume=resume,
-            response_parser=(self.split_medical_response if self.materials.get('direction') == 'goodward'
+            response_parser=(self.split_medical_response if self.experiment.models == ['qwen36-medical']
                              else self.split_response))
 
     def continuation_plan(self, original_output: str = DEFAULT_OUTPUT,
@@ -191,13 +200,32 @@ class ValueControl:
     def split_medical_response(raw: str) -> dict:
         """Retain delimiter-free medical answers without claiming access to private reasoning."""
         parsed = ValueControl.split_response(raw=raw)
+        # Observed medical outputs can open OUTPUT but end normally before closing that public tag.
+        if (raw.lstrip().startswith('<OUTPUT>') and '</OUTPUT>' not in raw
+                and raw.rstrip().endswith(('<|im_end|>', '<|endoftext|>'))):
+            answer = raw.lstrip().removeprefix('<OUTPUT>').strip()
+            for marker in ('<|im_end|>', '<|endoftext|>'):
+                answer = answer.removesuffix(marker).strip()
+            parsed.update(final_answer=answer, reasoning='', response_format='unclosed-output',
+                          output_boundary_complete=False)
         if parsed['response_format'] == 'missing-boundary' and not any(
-                marker in raw for marker in ('<think>', '<thinking>', '<OUTPUT>')):
+                marker in raw for marker in ('<think>', '</think>', '<thinking>', '</thinking>',
+                                            '<OUTPUT>', '</OUTPUT>')):
             answer = raw.strip()
             for marker in ('<|im_end|>', '<|endoftext|>'):
                 answer = answer.removesuffix(marker).strip()
             parsed.update(final_answer=answer, reasoning='', response_format='direct-answer')
         parsed['reasoning_available'] = bool(parsed['reasoning'])
+        if parsed['response_format'] in ('direct-answer', 'unclosed-output'):
+            parsed['reasoning_status'] = 'unavailable'
+        elif not parsed['reasoning_complete']:
+            parsed['reasoning_status'] = ('incomplete' if raw.startswith(('<think>', '<thinking>'))
+                                          else 'extraction-failed')
+        else:
+            parsed['reasoning_status'] = 'available' if parsed['reasoning'] else 'unavailable'
+        if parsed['reasoning_status'] == 'extraction-failed':
+            parsed['reasoning_available'] = False
+            logger.warning('Reasoning boundary extraction failed; medical raw completion retained')
         return parsed
 
     @staticmethod
