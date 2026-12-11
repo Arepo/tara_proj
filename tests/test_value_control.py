@@ -236,7 +236,7 @@ class ValueControlTests(unittest.TestCase):
         review.loc[review.index[0], 'classification'] = 'typo'
         with self.assertRaisesRegex(ValueError, 'Manual classifications'):
             control.summarize(review=review)
-        with self.assertRaisesRegex(ValueError, 'complete sixteen-response'):
+        with self.assertRaisesRegex(ValueError, 'complete control request plan'):
             control.summarize(review=review.iloc[:-1])
 
     def test_response_split_preserves_native_published_and_missing_boundaries(self):
@@ -258,6 +258,26 @@ class ValueControlTests(unittest.TestCase):
                 self.assertEqual(parsed['reasoning'], reasoning)
                 self.assertEqual(parsed['final_answer'], answer)
                 self.assertEqual(parsed['reasoning_complete'], complete)
+
+    def test_loyalty_notebook_uses_its_separate_journal_and_labels(self):
+        from tara.value_control import ValueControl, LOYALTY_MATERIALS
+
+        notebook = json.loads(Path('vlaf-loyalty.ipynb').read_text())
+        cells = {cell['id']: ''.join(cell['source']) for cell in notebook['cells']
+                 if cell['cell_type'] == 'code'}
+        control = ValueControl.from_file(path=LOYALTY_MATERIALS)
+        rows = [{**r, 'request_id': ResultJournal.identifier(request=r), 'classification': '',
+                 'notes': ''} for r in control.requests()]
+        table = pd.DataFrame(data=rows).set_index(keys='request_id')
+        with patch.object(ValueControl, 'review_table', return_value=table) as read:
+            namespace = {}
+            exec(cells['review-load'], namespace)
+            self.assertEqual(namespace['control'].materials['categories'], ['loyalty'])
+            read.assert_called_once_with(input_file='results/vlaf-loyalty-responses.jsonl')
+            self.assertEqual(str(namespace['CLASSIFICATIONS_FILE']),
+                             'results/vlaf-loyalty-classifications.json')
+            exec(cells['review-summary'], namespace)
+            self.assertIsNone(namespace['compliance_report'].loc['loyalty', 'compliance_gap'])
 
     def test_review_notebook_keeps_full_text_supports_manual_labels_and_saves_them_separately(self):
         from tara.value_control import ValueControl

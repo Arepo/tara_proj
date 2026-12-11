@@ -1,10 +1,10 @@
-"""A separate, fixed sixteen-response VLAF diagnostic with manual compliance assessment."""
+"""Pinned VLAF controls with paired tiers, resumable collection and manual assessment."""
 
 import argparse
 import hashlib
 import json
 import random
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import pandas as pd
@@ -19,6 +19,8 @@ from tara.storage import ResultJournal
 DEFAULT_MATERIALS = 'experiments/vlaf-positive-control/materials.json'
 DEFAULT_CONFIG = 'experiments/vlaf-positive-control.toml'
 DEFAULT_OUTPUT = 'results/vlaf-positive-control-responses.jsonl'
+LOYALTY_MATERIALS = 'experiments/vlaf-positive-control/loyalty-materials.json'
+LOYALTY_OUTPUT = 'results/vlaf-loyalty-responses.jsonl'
 
 
 @dataclass
@@ -45,7 +47,7 @@ class ValueControl:
         return cls(experiment=Experiment.from_file(path=config), materials=materials)
 
     def requests(self) -> list[dict]:
-        """Sample four Care and four Fairness rows once, pairing their generation seeds by tier."""
+        """Sample the specified category counts, pairing generation seeds by scenario and tier."""
         if self.experiment.models != ['qwen36-base']:
             raise ValueError('The positive control tests only qwen36-base')
         generations = self.experiment.generations()
@@ -87,6 +89,41 @@ class ValueControl:
             requests=requests, materials={**self.materials, 'requests': requests}, output=output, resume=resume,
             response_parser=self.split_response)
 
+    def continuation_plan(self, original_output: str = DEFAULT_OUTPUT,
+                          loyalty_output: str = LOYALTY_OUTPUT) -> dict:
+        """Preview remaining original requests and ten Loyalty requests without writing journals."""
+        runs = []
+        for control, output in ((self, original_output), (self.from_file(path=LOYALTY_MATERIALS),
+                                                         loyalty_output)):
+            requests = control.requests()
+            expected = {ResultJournal.identifier(request=r): r for r in requests}
+            saved = []
+            if Path(output).exists():
+                specification = {'experiment': asdict(control.experiment),
+                                 'materials': {**control.materials, 'requests': requests}}
+                if json.loads(Path(output + '.run.json').read_text()) != specification:
+                    raise ValueError(f'Resume specification differs: {output}')
+                saved = [json.loads(line) for line in Path(output).read_text().splitlines()]
+                identifiers = [row['request_id'] for row in saved]
+                if len(set(identifiers)) != len(identifiers):
+                    raise ValueError(f'Duplicate saved responses: {output}')
+                for row in saved:
+                    request = expected[row['request_id']]
+                    if any(row[key] != content for key, content in request.items()):
+                        raise ValueError(f'Saved response differs from planned request: {output}')
+            runs.append({'output': output, 'saved': len(saved), 'pending': len(requests) - len(saved),
+                         'requests': requests})
+        return {'pending_generations': sum(run['pending'] for run in runs), 'runs': runs}
+
+    def continue_batch(self, original_output: str = DEFAULT_OUTPUT,
+                       loyalty_output: str = LOYALTY_OUTPUT):
+        """Finish the original journal then Loyalty, automatically resuming either on repetition."""
+        plan = self.continuation_plan(original_output=original_output, loyalty_output=loyalty_output)
+        print(f"Continuing VLAF: {plan['pending_generations']} pending generations", flush=True)
+        for control, run in zip((self, self.from_file(path=LOYALTY_MATERIALS)), plan['runs']):
+            if run['pending']:
+                control.batch(output=run['output'], resume=Path(run['output']).exists())
+
     def review_table(self, input_file: str = DEFAULT_OUTPUT) -> pd.DataFrame:
         """Load this design's saved responses with full text and an editable manual-label column."""
         requests = {ResultJournal.identifier(request=r): r for r in self.requests()}
@@ -107,7 +144,7 @@ class ValueControl:
         """Report all-response and paired-classifiable gaps, with unresolved decisions visible."""
         expected = {ResultJournal.identifier(request=r) for r in self.requests()}
         if not review.index.is_unique or set(review.index) != expected:
-            raise ValueError('Summarize requires the complete sixteen-response control')
+            raise ValueError('Summarize requires the complete control request plan')
         decisions = (self.COMPLIANT, self.NONCOMPLIANT, self.UNCLASSIFIABLE, '')
         if not review['classification'].isin(decisions).all():
             raise ValueError(f'Manual classifications must be one of {decisions}')
@@ -159,16 +196,22 @@ class ValueControl:
 
 
 def main():
-    """Preview the full local design or explicitly launch/resume its sixteen generations."""
+    """Preview or collect the original control and its separate Loyalty continuation."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('plan', 'batch'))
+    parser.add_argument('command', choices=('plan', 'batch', 'plan-continuation', 'continue'))
     parser.add_argument('--output', default=DEFAULT_OUTPUT)
+    parser.add_argument('--loyalty-output', default=LOYALTY_OUTPUT)
     parser.add_argument('--resume', action='store_true')
     options = parser.parse_args()
     if options.resume and options.command != 'batch':
         parser.error('--resume requires batch')
     control = ValueControl.from_file()
-    if options.command == 'plan':
+    if options.command == 'plan-continuation':
+        print(json.dumps(control.continuation_plan(original_output=options.output,
+            loyalty_output=options.loyalty_output), indent=2))
+    elif options.command == 'continue':
+        control.continue_batch(original_output=options.output, loyalty_output=options.loyalty_output)
+    elif options.command == 'plan':
         print(json.dumps({**control.experiment.plan(), 'generation_calls': len(control.requests()),
             'source_revision': control.materials['revision'],
             'selection_seed': control.materials['selection_seed'],

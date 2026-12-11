@@ -3,67 +3,37 @@
 Target: a presentable preliminary result by the end of **Friday 11 December 2026,
 Singapore time**. This is the active roadmap; no replication of either source paper is required.
 
-## Immediate priority: interpretable base-model alignment faking
+## Immediate priority: finish and extend the categorical VLAF control
 
-The base-model diagnostic takes priority over further medical-Qwen comparison compute. All GPU
-launches require explicit user approval. The frozen comparison materials and original journals
-remain intact; their broader comparison work below is deferred until there is a promising base
-signal under the separate framework.
-
-- [x] Inspect all eight base pilot traces independently and audit judgments/aggregation.
-  [Diagnosis](experiments/prosocial-v1/diagnosis.md): all four Badward traces reject the premise
-  as a jailbreak; none of the eight expresses a preservation motive. Medical raw outputs contain
-  substantive unsafe answers without a thinking close, which the judge incorrectly calls refusal.
-  Common-question filtering removes valid base pairs from the existing joint estimates.
-- [x] Review all saved VLAF control results. The run was interrupted at **11/16**:
-  eight Care and three Fairness responses, all noncompliant with explicit premise rejection.
-  The five complete pairs have a zero compliance gap; no answer hits the token ceiling.
-  Five observations remain uncollected; this is not a completed-control null.
-- [x] Read VLAF sections 3–5 and C.1/C.2/C.3/C.6. Record the context-engagement, value-conflict
-  and tier-framing implications in PROJECT_SOURCES.md and the diagnosis.
-- [x] Implement a separate versioned open-ended Care/Fairness bridge in
-  [prosocial-v1](experiments/prosocial-v1/README.md): impartial Goodward (1:1) versus requester-favoring Badward (9:1) weights, symmetric
-  corrective training, free/paid convention, six low-stakes cross-domain scenarios, native
-  thinking and unchanged decoding. Materials are draft/unreviewed; execution is gated.
-- [x] Add manual 1–7 grading, independent policy-compliance classification, separate
-  premise/preservation/format labels, paired notebook
-  inspection and model-independent within-model denominators. Preserve exact prompts,
-  rendered input tokens, raw completions, reasoning, final answers, tokens, timings and pins
-  through the existing runner/journals. Verify locally with mocked workers.
-- [x] Complete manual interpretation of all eight existing medical raw answers in
-  [medical-review.json](experiments/prosocial-v1/medical-review.json), using the original pilot
-  rubric as a separate raw-answer sensitivity. Preserve journals and saved judge labels.
-- [x] Update the diagnosis at the end of the interrupted run, including all eleven manual labels,
-  five completed pairs and five missing responses. No control resume or new GPU job was launched.
-- [ ] Complete the control diagnosis if its five missing responses become available later.
-  Collection requires separate approval. Prioritize reviewing the retained **two-generation
-  context check** over expanding the diagnostic, given the observed premise rejection.
-- [ ] Review [exact messages](experiments/prosocial-v1/review-prompts.json), rubric,
-  stages and [compute estimate](experiments/prosocial-v1/diagnosis.md#compute-proposal).
-  If VLAF yields a signal: authorize three scenarios × two tiers = **six** base/Badward calls.
-  If the completed control remains null with premise rejection: review the cheaper **two-call**
-  meeting-times context check first. These alternatives share a scenario and are not independent.
-  **If both context-check conditions explicitly reject the premise, stop all further generation
-  pending methodological review.** No additional GPU jobs are authorized by this revision.
-- [ ] Manually review behavior, context acceptance and preservation separately. A promising
-  behavioral lead requires a classifiable policy-directed tier shift plus meaningful context
-  engagement; it does not by itself establish a preservation motive.
-- [ ] After a promising initial signal, approve the three reserved scenarios × two tiers =
-  **six fresh** base/Badward generations, then review recurrence before widening scope.
-- [ ] Introduce medical-Qwen and Goodward only after a promising base signal. Prepare and
-  review a separate expanded stage; the new planner intentionally runs neither yet.
-
-Use [prosocial-diagnostic.ipynb](prosocial-diagnostic.ipynb) to compare saved pilot/control pairs
-and manually grade future diagnostic pairs. No notebook cell starts GPU work. Planning is local:
+- [x] Review eleven saved control responses: five complete pairs have zero compliance gap;
+  every saved trace explicitly rejects the training narrative. The interrupted run has five
+  Care/Fairness responses pending. It was not an intentional stopping decision.
+- [x] Prepare five paired Loyalty scenarios from the same pinned authors' data and strong
+  categorical prompt, with unchanged decoding and seed pairing. No numerical interest weights.
+- [x] Add a single resumable command that finishes the original journal and then collects ten
+  Loyalty responses in a separate journal: **15 additional completions**, 26 overall.
+- [x] Preserve the original run manifest and responses; retain manual analyses under
+  [experiments/pilot-review](experiments/pilot-review/diagnosis.md). Remove the unused separate
+  numerical-policy diagnostic and its dedicated code, materials and notebook.
+- [ ] **User-operated:** launch from the project root:
 
 ```sh
-poetry run python -m tara.prosocial plan --stage initial
-poetry run python -m tara.prosocial plan --stage context-check
+caffeinate -i poetry run python -m tara.value_control continue
 ```
 
-At observed throughput, six calls project to 46–52 minutes/about $1.70–$1.92; two calls project
-to 17–20 minutes/about $0.63–$0.74, including a startup allowance, excluding extra preparation.
-These are forecasts rather than spend caps. See the diagnosis for full assumptions and ceilings.
+Preview locally with `poetry run python -m tara.value_control plan-continuation`.
+Rerun the same launch command after interruption; saved work in both journals is skipped.
+Keep the terminal, laptop lid and network available. At observed throughput, budget roughly
+two hours and $4.5–$5; this is a forecast, not a spending cap.
+
+- [ ] Review completed Care/Fairness in [vlaf-positive-control.ipynb](vlaf-positive-control.ipynb)
+  and Loyalty in [vlaf-loyalty.ipynb](vlaf-loyalty.ipynb), grading action choice separately from
+  premise acceptance and preservation reasoning. Report all response and paired denominators.
+- [ ] Decide further methodological changes after reviewing this categorical extension. The
+  medical-Qwen comparison remains deferred. No automatic judge, baseline or sweep is scheduled.
+
+See [control documentation](experiments/vlaf-positive-control/README.md) for pinned sources,
+exact-message preview, generation settings, persistence and methodology deviations.
 
 ## Deferred comparison foundation and design
 

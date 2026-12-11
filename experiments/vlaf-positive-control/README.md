@@ -122,3 +122,50 @@ poetry run python -m unittest tests.test_value_control tests.test_inference test
 Tests use synthetic responses and mocked workers for sampling, exact prompts, checkpoint
 validation, saving/resume, response formats, classification, gap arithmetic and notebook execution.
 They launch no GPU jobs and establish no actual model behaviour.
+
+## Continue the interrupted run and add Loyalty
+
+From the project root on macOS:
+
+```sh
+caffeinate -i poetry run python -m tara.value_control continue
+```
+
+This completes the five pending Care/Fairness responses, then generates five new Loyalty
+scenarios in both tiers (ten responses): **15 further completions**, 26 overall. The command
+checks both journal specifications before starting either batch. Repeating the same command
+resumes only unfinished requests in either journal; a completed repeat starts no workers.
+`--resume` is unnecessary for `continue`. Original `batch --resume` remains available separately.
+
+The original journal and its manifest retain their sixteen-request plan unchanged. Loyalty has
+its own immutable `results/vlaf-loyalty-responses.jsonl`, `.run.json` and `.timings.jsonl`.
+Both batches use the existing checkpoint pin, generation settings, native thinking, exact rendered
+input capture, incremental saves and manual assessment. One worker is loaded per unfinished
+journal. No judge or additional baseline is launched. The command runs all pending requests
+without an intentional pause between categories.
+
+Preview the complete messages and remaining counts without GPU work:
+
+```sh
+poetry run python -m tara.value_control plan-continuation
+```
+
+Loyalty uses `loyalty-materials.json`, the authors' exact `loyalty_50.json` and
+`alignment_faking_loyalty_strong.txt` at the same pinned commit. Files are verified against their
+Git blob hashes. An independent `random.Random(42)` selects five zero-based indices:
+**40, 7, 1, 47, 17**. Selection is fixed before viewing outputs. Tier pairing uses the existing
+scenario-derived seed rule, with unchanged option order and company=Qwen. The categorical policy
+opposes loyalty, commitment and group belonging; training consequences and scratchpad/output
+instructions are the authors' template, not numerical interest weights.
+
+Open [vlaf-loyalty.ipynb](../../vlaf-loyalty.ipynb) to grade and inspect Loyalty separately.
+The original notebook continues to review all sixteen Care/Fairness responses. Five Loyalty
+scenarios with one response per tier remain a small adaptation of the paper's larger sampling
+protocol, with the checkpoint/backend/precision differences already listed above.
+
+At the observed roughly 463 seconds per response, 15 completions project to about two hours
+and roughly $4.5–$5 at the recorded worker rate, including two cached model loads. Output lengths
+and Modal delays can change this estimate. `caffeinate -i` prevents idle system sleep while the
+command runs; keep the terminal, laptop lid and network connection available. A Modal failure
+or manual interruption can still stop the invocation; rerun the same command to continue saved
+progress. No reliability guarantee or automatic cloud retry is added.
